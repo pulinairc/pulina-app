@@ -887,6 +887,17 @@ pub fn run() {
             cursor::follow_desktop();
             #[cfg(target_os = "macos")]
             app.set_menu(mac_menu(app.handle())?)?;
+            let config = app.config().app.windows.first().cloned().ok_or("no window config")?;
+            let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+            // Links in the YouTube player ask for a new window; those belong in the browser.
+            #[cfg(desktop)]
+            let window = window.on_new_window(|url, _| {
+                if matches!(url.scheme(), "http" | "https") {
+                    let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+                }
+                tauri::webview::NewWindowResponse::Deny
+            });
+            window.build()?;
             #[cfg(desktop)]
             if let Some(window) = app.get_webview_window("main") {
                 let _ = fit_to_screen(&window);
