@@ -1,3 +1,7 @@
+### 1.28.5: 2026-11-30
+
+* Fix crash on start on Mac and Linux
+
 ### 1.28.4: 2026-11-30
 
 * Fix YouTube player links doing nothing
