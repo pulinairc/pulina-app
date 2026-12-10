@@ -1,3 +1,8 @@
+### 1.28.6: 2026-12-10
+
+* Fix whole window scrolling on Mac
+* Log AI usage to a file
+
 ### 1.28.5: 2026-11-30
 
 * Fix crash on start on Mac and Linux
