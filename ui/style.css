@@ -42,6 +42,13 @@ html {
   text-size-adjust: 100%;
 }
 
+/* Only the panes scroll; the Mac would otherwise drag and bounce the whole window. */
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body {
   display: flex;
   flex-direction: column;

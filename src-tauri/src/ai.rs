@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::io::Write;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const API: &str = "https://openrouter.ai/api/v1";
 // Picked on 13.11.2026 from the cheapest models: right on every case of the reply test set, three runs in a row.
@@ -87,7 +88,7 @@ pub async fn reply_target(key: &str, lines: &[ChatLine], from: &str, to: &str, t
         "max_tokens": ANSWER_TOKENS,
         "temperature": 0,
     });
-    let answer = complete(key, &body, TIMEOUT).await?;
+    let answer = complete(key, &body, TIMEOUT, "reply").await?;
     Ok(picked(&answer, &choices))
 }
 
@@ -102,7 +103,7 @@ pub async fn summary(key: &str, model: &str, lines: &[SummaryLine], prompt: &str
         // A little thinking, to sort a long backlog by time and topic; none of it is shown.
         "reasoning": { "effort": "low", "exclude": true },
     });
-    complete(key, &body, SUMMARY_TIMEOUT).await
+    complete(key, &body, SUMMARY_TIMEOUT, "summary").await
 }
 
 fn summary_prompt(lines: &[SummaryLine], prompt: &str, now: &str) -> String {
@@ -115,7 +116,7 @@ fn summary_prompt(lines: &[SummaryLine], prompt: &str, now: &str) -> String {
 }
 
 /// The model's answer text, or OpenRouter's own error.
-async fn complete(key: &str, body: &Value, timeout: Duration) -> Result<String, String> {
+async fn complete(key: &str, body: &Value, timeout: Duration, job: &str) -> Result<String, String> {
     let res = client(timeout)?
         .post(format!("{API}/chat/completions"))
         .bearer_auth(key)
@@ -128,7 +129,49 @@ async fn complete(key: &str, body: &Value, timeout: Duration) -> Result<String, 
     if !status.is_success() {
         return Err(format!("OpenRouter: {}", json["error"]["message"].as_str().unwrap_or(status.as_str())));
     }
+    record_usage(&json, job, body["model"].as_str().unwrap_or(""));
     Ok(json["choices"][0]["message"]["content"].as_str().unwrap_or("").trim().to_owned())
+}
+
+fn usage_line(json: &Value, job: &str, requested_model: &str, ts_ms: i64) -> Option<String> {
+    let usage = &json["usage"];
+    let prompt = usage["prompt_tokens"].as_i64().unwrap_or(0).max(0);
+    let output = usage["completion_tokens"].as_i64().unwrap_or(0).max(0);
+    let cache_read = usage["prompt_tokens_details"]["cached_tokens"].as_i64().unwrap_or(0).max(0);
+    if prompt == 0 && output == 0 && cache_read == 0 {
+        return None;
+    }
+    let input = (prompt - cache_read).max(0);
+    let usd = usage["cost"].as_f64().unwrap_or(0.0).max(0.0);
+    let model = json["model"].as_str().filter(|s| !s.is_empty()).unwrap_or(requested_model);
+    let id = json["id"].as_str().filter(|s| !s.is_empty()).map(str::to_owned).unwrap_or_else(|| format!("{job}-{ts_ms}"));
+    serde_json::to_string(&json!({
+        "ts": ts_ms,
+        "id": id,
+        "provider": "openrouter",
+        "model": model,
+        "input": input,
+        "output": output,
+        "cache_read": cache_read,
+        "cache_write": 0,
+        "usd": usd,
+        "job": job,
+        "project": "lobby",
+        "who": "you",
+    }))
+    .ok()
+}
+
+fn record_usage(json: &Value, job: &str, requested_model: &str) {
+    let ts_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    let Some(line) = usage_line(json, job, requested_model, ts_ms) else {
+        return;
+    };
+    let dir = crate::config::dir();
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("ai-usage.jsonl")) {
+        let _ = writeln!(file, "{line}");
+    }
 }
 
 fn client(timeout: Duration) -> Result<reqwest::Client, String> {
@@ -199,6 +242,31 @@ mod tests {
         );
         let open = key_info(&json!({ "data": { "usage": 1.5, "limit": null, "limit_remaining": null } }));
         assert_eq!((open.limit, open.limit_remaining), (None, None));
+    }
+
+    #[test]
+    fn formats_openrouter_usage_jsonl_line() {
+        let resp = json!({
+            "id": "gen-123",
+            "model": "google/gemini-3.8-flash",
+            "usage": {
+                "prompt_tokens": 1200,
+                "completion_tokens": 300,
+                "prompt_tokens_details": { "cached_tokens": 200 },
+                "cost": 0.0012
+            }
+        });
+        let raw = usage_line(&resp, "summary", "fallback", 1_796_499_000_000).unwrap();
+        let v: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["id"], "gen-123");
+        assert_eq!(v["provider"], "openrouter");
+        assert_eq!(v["model"], "google/gemini-3.8-flash");
+        assert_eq!(v["input"], 1000);
+        assert_eq!(v["output"], 300);
+        assert_eq!(v["cache_read"], 200);
+        assert_eq!(v["job"], "summary");
+        assert_eq!(v["project"], "lobby");
+        assert_eq!(v["who"], "you");
     }
 
     /// Asks OpenRouter for real, with the key in OPENROUTER_KEY_FILE: `cargo test -p lobby -- --ignored live`.
