@@ -1,3 +1,7 @@
+### 1.29.0: 2026-12-18
+
+* Add jumping to a typed time
+
 ### 1.28.6: 2026-12-10
 
 * Fix whole window scrolling on Mac

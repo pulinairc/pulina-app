@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { BRAND } from '../ui/brand.js';
 import {
   reopensClosed,
+  clockTarget,
   maskParts,
   maskWords,
   OFFENSIVE_WORDS,
@@ -841,4 +842,15 @@ test('reads a topic summary and keeps only real message numbers', async () => {
   });
   assert.equal(parseSummary('Just prose, no topics.', 10), null);
   assert.equal(parseSummary('{"parts": [{"topics": [{"title": "x", "from": 40}]}]}', 10), null);
+});
+
+test('a typed time is the last moment of that clock time, today or yesterday', () => {
+  const now = new Date(2026, 11, 18, 16, 5).getTime();
+  assert.equal(clockTarget('14:32', now), new Date(2026, 11, 18, 14, 32).getTime());
+  assert.equal(clockTarget('9.05', now), new Date(2026, 11, 18, 9, 5).getTime());
+  assert.equal(clockTarget(' 23:10 ', now), new Date(2026, 11, 17, 23, 10).getTime());
+  assert.equal(clockTarget('24:00', now), null);
+  assert.equal(clockTarget('12:60', now), null);
+  assert.equal(clockTarget('#pulina', now), null);
+  assert.equal(clockTarget('1432', now), null);
 });

@@ -3,6 +3,7 @@ import { chooseLang, currentLang, LANGS, startLang, t, tv } from './i18n.js';
 import {
   CHAT_KINDS,
   reopensClosed,
+  clockTarget,
   colonOpensPicker,
   notifyAdvice,
   popupSpot,
@@ -1704,6 +1705,11 @@ function matches() {
 }
 
 function renderList() {
+  const at = clockTarget(el.filter.value);
+  if (at !== null && currentBuffer()) {
+    el.list.replaceChildren(timeRow(at, () => el.switcher.close()));
+    return;
+  }
   const list = matches();
   picked = Math.min(picked, Math.max(list.length - 1, 0));
   const nodes = [];
@@ -1803,6 +1809,12 @@ el.filter.addEventListener('input', () => {
   renderList();
 });
 el.filter.addEventListener('keydown', (e) => {
+  const at = clockTarget(el.filter.value);
+  if (e.key === 'Enter' && at !== null && currentBuffer()) {
+    e.preventDefault();
+    el.switcher.close();
+    return jumpToTime(at);
+  }
   const list = matches();
   if (e.key === 'ArrowDown') {
     picked = Math.min(picked + 1, list.length - 1);
@@ -8856,6 +8868,55 @@ async function openLine(l) {
   }
 }
 
+// A typed time like 14:32 opens the current channel at that moment.
+const TIME_PAGES = 40;
+
+function currentBuffer() {
+  const b = state.buffers.get(state.current);
+  return b && b.name !== '' ? b : null;
+}
+
+/** The first line at or after `ts`, reading back a page at a time past what is loaded. */
+async function lineAt(b, ts) {
+  let lines = b.lines.filter((l) => l.id);
+  for (let page = 0; page < TIME_PAGES && lines.length && lines[0].ts > ts; page++) {
+    const older = await invoke('history', { net: b.net, buffer: b.name, before: lines[0].id }).catch(() => []);
+    if (!older.length) {
+      break;
+    }
+    lines = [...older, ...lines];
+  }
+  return lines.find((l) => l.ts >= ts) ?? lines.at(-1);
+}
+
+async function jumpToTime(ts) {
+  const b = currentBuffer();
+  const line = b && (await lineAt(b, ts));
+  if (line) {
+    openLine({ ...line, net: b.net, buffer: b.name });
+  }
+}
+
+function timeRow(ts, close) {
+  const b = currentBuffer();
+  const time = clock(ts).slice(0, 5);
+  const text = sameDay(ts, Date.now())
+    ? t('Jump to {time} in {channel}', { time, channel: label(b) })
+    : t('Jump to yesterday {time} in {channel}', { time, channel: label(b) });
+  const row = h('button', 'item time-jump');
+  row.type = 'button';
+  row.setAttribute('role', 'option');
+  row.setAttribute('aria-selected', 'true');
+  row.innerHTML =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  row.append(h('span', 'name', text));
+  row.addEventListener('click', () => {
+    close();
+    jumpToTime(ts);
+  });
+  return row;
+}
+
 function leaveWindow() {
   const b = state.buffers.get(state.current);
   if (!b) {
@@ -9171,11 +9232,12 @@ function renderInbox() {
   el.inboxAll.hidden = inbox.archive || fresh.length === 0;
   // Drawing again keeps the keyboard on the row it was on.
   const focused = el.inboxList.contains(document.activeElement) ? document.activeElement.line?.id : null;
-  el.inboxList.replaceChildren(...list.map((l) => inboxRow(l, !inbox.archive)));
+  const at = currentBuffer() ? clockTarget(query) : null;
+  el.inboxList.replaceChildren(...(at === null ? [] : [timeRow(at, closeInbox)]), ...list.map((l) => inboxRow(l, !inbox.archive)));
   if (focused) {
     [...el.inboxList.children].find((r) => r.line?.id === focused)?.focus();
   }
-  if (!list.length) {
+  if (!list.length && at === null) {
     const empty = query.trim() ? t('Nothing matches.') : inbox.archive ? t('Nothing here yet.') : t('All caught up.');
     el.inboxList.append(h('div', 'inbox-empty', empty));
   }
@@ -9291,6 +9353,15 @@ function closeInbox() {
 }
 
 el.inboxFilter.addEventListener('input', renderInbox);
+el.inboxFilter.addEventListener('keydown', (e) => {
+  const at = clockTarget(el.inboxFilter.value);
+  if (e.key !== 'Enter' || at === null || !currentBuffer()) {
+    return;
+  }
+  e.preventDefault();
+  closeInbox();
+  jumpToTime(at);
+});
 
 el.inboxPill.addEventListener('click', (e) => {
   e.stopPropagation();
