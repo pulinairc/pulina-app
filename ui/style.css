@@ -1120,6 +1120,18 @@ dialog:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.item.time-jump {
+  background: var(--raised);
+}
+.time-jump svg {
+  width: 24px;
+  flex-shrink: 0;
+  color: var(--dim);
+}
+.inbox-list .time-jump {
+  padding: 9px 14px;
+  border-radius: 0;
+}
 .item .count {
   font-size: 13px;
   color: var(--dim);

@@ -39,6 +39,20 @@ export function clock(ts) {
   return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 }
 
+/** "14:32" or "14.32" as the latest such moment up to now, so a time later than now means yesterday. */
+export function clockTarget(text, now = Date.now()) {
+  const m = /^(\d{1,2})[:.](\d{2})$/.exec(text.trim());
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) {
+    return null;
+  }
+  const d = new Date(now);
+  d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  if (d.getTime() > now) {
+    d.setDate(d.getDate() - 1);
+  }
+  return d.getTime();
+}
+
 export function dayLabel(ts, now = Date.now()) {
   if (sameDay(ts, now)) {
     return t('Today');
