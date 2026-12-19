@@ -99,9 +99,10 @@ fn open_mini(app: &AppHandle) -> tauri::Result<()> {
         .resizable(true)
         .skip_taskbar(true)
         .always_on_top(prefs().mini_on_top)
-        .background_color(tauri::window::Color(0x16, 0x16, 0x18, if MINI_PAD > 0.0 { 0 } else { 0xff }));
-    #[cfg(not(target_os = "macos"))]
-    let mini = mini.transparent(true).shadow(false);
+        .background_color(tauri::window::Color(0x16, 0x16, 0x18, 0))
+        .transparent(true)
+        // macOS draws its shadow around the rounded card; elsewhere the card's own glow room is see-through.
+        .shadow(cfg!(target_os = "macos"));
     let mini = mini.build()?;
     // GTK keeps the first size as the least it accepts, which stops the window from shrinking to its content.
     #[cfg(target_os = "linux")]

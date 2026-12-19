@@ -1,3 +1,7 @@
+### 1.33.2: 2026-12-19
+
+* Change Mac mini window to rounded corners
+
 ### 1.33.1: 2026-12-19
 
 * Fix dock badge counting highlights marked read

@@ -60,6 +60,8 @@ button {
   max-height: 100vh;
   overflow: hidden;
   background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
 
 /* A see-through window: the card sits in it with room around for its glow, so a window the compositor
@@ -70,8 +72,6 @@ button {
 
 :root.clear .mini {
   max-height: calc(100vh - 48px);
-  border: 1px solid var(--line);
-  border-radius: 12px;
 }
 
 /* A highlight waiting for you: the card glows. */
@@ -95,7 +95,7 @@ button {
   content: "";
   position: absolute;
   inset: 0;
-  border: 1px solid var(--mention);
+  border-radius: 11px;
   box-shadow: inset 0 0 18px rgba(95, 224, 179, 0.35);
   pointer-events: none;
 }
