@@ -12,6 +12,8 @@ mod ios_volume;
 mod lastfm;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(desktop)]
+mod mini_fit;
 mod preview;
 mod remote;
 mod sftp;
@@ -1003,6 +1005,8 @@ pub fn run() {
             desk::mini_toggle,
             #[cfg(desktop)]
             desk::mini_open,
+            #[cfg(desktop)]
+            mini_fit::mini_fit,
             #[cfg(desktop)]
             brief::mini_summary,
             reset_app

@@ -10,6 +10,11 @@ const MINI: &str = "mini";
 const MAIN: &str = "main";
 const MINI_SIZE: (f64, f64) = (340.0, 470.0);
 const MINI_MARGIN: f64 = 16.0;
+// See-through room around the card for its glow; mini.css pads the page by the same.
+#[cfg(not(target_os = "macos"))]
+const MINI_PAD: f64 = 24.0;
+#[cfg(target_os = "macos")]
+const MINI_PAD: f64 = 0.0;
 // The tray icon's dot while something is for you: the mention colour.
 const DOT_RGB: [u8; 3] = [0x5f, 0xe0, 0xb3];
 
@@ -55,9 +60,7 @@ pub fn desk_prefs(app: AppHandle, prefs: Prefs) -> Result<(), String> {
 #[tauri::command]
 pub fn tray_alert(app: AppHandle, on: bool) {
     *ALERT.lock().unwrap_or_else(|e| e.into_inner()) = on;
-    if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let _ = tray.set_icon(tray_icon(&app, on));
-    }
+    refresh_tray(&app);
 }
 
 #[tauri::command]
@@ -90,20 +93,28 @@ pub fn mini_open(app: AppHandle) -> Result<(), String> {
 
 fn open_mini(app: &AppHandle) -> tauri::Result<()> {
     let mini = WebviewWindowBuilder::new(app, MINI, WebviewUrl::App("mini.html".into()))
-        .title("Lobby")
-        .inner_size(MINI_SIZE.0, MINI_SIZE.1)
+        .title(crate::mini_fit::MINI_TITLE)
+        .inner_size(MINI_SIZE.0 + 2.0 * MINI_PAD, MINI_SIZE.1 + 2.0 * MINI_PAD)
         .decorations(false)
         .resizable(true)
         .skip_taskbar(true)
         .always_on_top(prefs().mini_on_top)
-        .background_color(tauri::window::Color(0x16, 0x16, 0x18, 0xff))
-        .build()?;
+        .background_color(tauri::window::Color(0x16, 0x16, 0x18, if MINI_PAD > 0.0 { 0 } else { 0xff }));
+    #[cfg(not(target_os = "macos"))]
+    let mini = mini.transparent(true).shadow(false);
+    let mini = mini.build()?;
+    // GTK keeps the first size as the least it accepts, which stops the window from shrinking to its content.
+    #[cfg(target_os = "linux")]
+    if let Ok(gtk_win) = mini.gtk_window() {
+        use gtk::prelude::WidgetExt;
+        gtk_win.set_size_request(1, 1);
+    }
     // Bottom right of the screen, where minitokens sits; Wayland ignores it and places it itself.
     if let Ok(Some(monitor)) = mini.current_monitor() {
         let scale = monitor.scale_factor();
         let area = monitor.work_area();
-        let x = area.position.x as f64 / scale + area.size.width as f64 / scale - MINI_SIZE.0 - MINI_MARGIN;
-        let y = area.position.y as f64 / scale + area.size.height as f64 / scale - MINI_SIZE.1 - MINI_MARGIN;
+        let x = area.position.x as f64 / scale + area.size.width as f64 / scale - MINI_SIZE.0 - 2.0 * MINI_PAD - MINI_MARGIN;
+        let y = area.position.y as f64 / scale + area.size.height as f64 / scale - MINI_SIZE.1 - 2.0 * MINI_PAD - MINI_MARGIN;
         let _ = mini.set_position(tauri::LogicalPosition::new(x, y));
     }
     set_mini_check(app, true);
@@ -123,6 +134,10 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         if let WindowEvent::Destroyed = event {
             set_mini_check(app, false);
         }
+        return;
+    }
+    if let WindowEvent::ThemeChanged(_) = event {
+        refresh_tray(app);
         return;
     }
     let WindowEvent::CloseRequested { api, .. } = event else { return };
@@ -179,7 +194,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
         });
     if let Some(icon) = tray_icon(app, alert) {
-        builder = builder.icon(icon);
+        builder = builder.icon(icon).icon_as_template(cfg!(target_os = "macos"));
     }
     builder.build(app)?;
     Ok(())
@@ -208,14 +223,36 @@ fn tray_menu(app: &AppHandle, mini: bool) -> tauri::Result<Menu<tauri::Wry>> {
     )
 }
 
-/// The app icon, with a dot in its corner when `alert`.
+// A one-colour lamp, as menu bars expect: black on light bars, white on dark ones.
+const TRAY_BLACK: &[u8] = include_bytes!("../icons/tray-black.png");
+const TRAY_WHITE: &[u8] = include_bytes!("../icons/tray-white.png");
+
+/// macOS tints a template image itself; elsewhere the glyph follows the system theme.
+fn tray_glyph(app: &AppHandle) -> &'static [u8] {
+    if cfg!(target_os = "macos") {
+        return TRAY_BLACK;
+    }
+    let dark = app.get_webview_window(MAIN).and_then(|w| w.theme().ok()).is_none_or(|t| t == tauri::Theme::Dark);
+    if dark { TRAY_WHITE } else { TRAY_BLACK }
+}
+
+/// The tray glyph, with a dot in its corner when `alert`.
 fn tray_icon(app: &AppHandle, alert: bool) -> Option<tauri::image::Image<'static>> {
-    let icon = app.default_window_icon()?.clone().to_owned();
+    let icon = tauri::image::Image::from_bytes(tray_glyph(app)).ok()?.to_owned();
     if !alert {
         return Some(icon);
     }
     let (w, h) = (icon.width(), icon.height());
     Some(tauri::image::Image::new_owned(with_dot(icon.rgba(), w, h), w, h))
+}
+
+/// Redraws the tray glyph, as after a theme change.
+fn refresh_tray(app: &AppHandle) {
+    let alert = *ALERT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_icon(tray_icon(app, alert));
+        let _ = tray.set_icon_as_template(cfg!(target_os = "macos"));
+    }
 }
 
 /// `rgba` with a filled circle in the top right, a third of the icon wide.
