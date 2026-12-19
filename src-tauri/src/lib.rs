@@ -257,7 +257,7 @@ async fn set_setting(state: State<'_, AppState>, key: String, value: String) -> 
 }
 
 /// lobby-server gets longer than other requests, as it passes the file on before answering.
-const SERVER_UPLOAD_WAIT: std::time::Duration = std::time::Duration::from_secs(150);
+const SERVER_UPLOAD_WAIT: std::time::Duration = std::time::Duration::from_secs(16 * 60);
 
 /// Send a file where `x-target` says (JSON with a `kind`) and return its address. The file comes
 /// as raw bytes; its name (URI-encoded) and type come as the `x-name` and `x-type` headers.

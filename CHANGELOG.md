@@ -1,3 +1,8 @@
+### 1.33.3: 2026-12-19
+
+* Change uploads to allow videos up to 100 MB
+* Fix Mac signing so notifications work
+
 ### 1.33.2: 2026-12-19
 
 * Change Mac mini window to rounded corners

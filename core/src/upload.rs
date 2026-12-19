@@ -6,8 +6,10 @@ use rusty_s3::{Bucket, Credentials, S3Action, UrlStyle};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-pub const MAX_BYTES: usize = 20 * 1024 * 1024;
-const TIMEOUT: Duration = Duration::from_secs(120);
+/// 100 MB, the most Cloudflare takes in one request on its free and Pro plans.
+pub const MAX_BYTES: usize = 100 * 1000 * 1000;
+/// Long enough for a big video over a slow line, and for a host that converts it first.
+const TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const USER_AGENT: &str = concat!("Lobby/", env!("CARGO_PKG_VERSION"), " (+https://github.com/rollecode/lobby)");
 const SIGNED_FOR: Duration = Duration::from_secs(300);
 const CATBOX_API: &str = "https://catbox.moe/user/api.php";
@@ -17,12 +19,15 @@ const FOLDER_BYTES: usize = 8;
 
 /// What a bucket or folder of our own keeps, and the extension it is saved under. Anything
 /// else is refused, so nothing a browser would run (html, svg) is served from your domain.
-const TYPES: [(&str, &str); 7] = [
+const TYPES: [(&str, &str); 10] = [
     ("image/png", "png"),
     ("image/jpeg", "jpg"),
     ("image/gif", "gif"),
     ("image/webp", "webp"),
     ("image/avif", "avif"),
+    ("video/mp4", "mp4"),
+    ("video/quicktime", "mov"),
+    ("video/webm", "webm"),
     ("application/pdf", "pdf"),
     ("text/plain", "txt"),
 ];
@@ -62,7 +67,7 @@ pub struct File {
 
 pub async fn send(target: &Target, file: File) -> Result<String, String> {
     if file.bytes.len() > MAX_BYTES {
-        return Err(format!("Files up to {} MB can be sent", MAX_BYTES / 1024 / 1024));
+        return Err(format!("Files up to {} MB can be sent", MAX_BYTES / 1000 / 1000));
     }
     match target {
         Target::FileHost { url } => file_host(url, file).await,
@@ -84,7 +89,7 @@ fn client() -> Result<reqwest::Client, String> {
 /// "Holiday photo.PNG" sent as image/png is kept as "<random>/Holiday-photo.png".
 pub fn stored_name(name: &str, mime: &str) -> Result<String, String> {
     let mime = mime.split(';').next().unwrap_or("").trim().to_lowercase();
-    let ext = TYPES.iter().find(|(t, _)| *t == mime).map(|(_, e)| *e).ok_or("Only pictures, PDFs and text files can be sent")?;
+    let ext = TYPES.iter().find(|(t, _)| *t == mime).map(|(_, e)| *e).ok_or("Only pictures, videos, PDFs and text files can be sent")?;
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let stem = base.rsplit_once('.').map_or(base, |(s, _)| s);
     let mut clean = String::new();

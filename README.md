@@ -288,7 +288,7 @@ Every shortcut can be changed under Settings, Keyboard shortcuts.
 | Your server over SFTP | A folder on your server that a web server serves | `you@host`, folder, its web address, and your SSH key, Lobby's own key or a password |
 | catbox.moe | [catbox.moe](https://catbox.moe), free | None. Files are public and kept until unseen for 2 years |
 
-A bucket, folder or SFTP server of your own only gets pictures, PDFs and plain text, so nothing a browser would run is served from your domain. Each file goes in a folder of its own with a random name. Settings are saved on your lobby-server when you use one, so every device uses the same choice. Files can be up to 20 MB.
+A bucket, folder or SFTP server of your own only gets pictures, videos, PDFs and plain text, so nothing a browser would run is served from your domain. Each file goes in a folder of its own with a random name. Settings are saved on your lobby-server when you use one, so every device uses the same choice. Files can be up to 100 MB.
 
 <details>
 <summary><strong>Running a file host for attachments</strong></summary>

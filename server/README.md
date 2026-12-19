@@ -121,7 +121,7 @@ dir = "/var/www/files"
 public_url = "https://files.example.org"
 ```
 
-Only pictures, PDFs and plain text are kept, each in a folder with a random name. Files can be up to 20 MB.
+Only pictures, videos, PDFs and plain text are kept, each in a folder with a random name. Files can be up to 100 MB.
 
 ## 5. Start it
 
