@@ -298,7 +298,7 @@ export const FI = {
   'on the server:': 'palvelimella:',
   Copy: 'Kopioi',
   Copied: 'Kopioitu',
-  'Keys and passwords are saved with your other settings, on your lobby-server when you use one. Only pictures, PDFs and text files go to your own bucket or folder.':
+  'Keys and passwords are saved with your other settings, on your lobby-server when you use one. Only pictures, videos, PDFs and text files go to your own bucket or folder.':
     'Avaimet ja salasanat tallentuvat muiden asetusten mukana, lobby-serveriä käyttäessä sinne. Omaan säilöön tai kansioon menevät vain kuvat, PDF-tiedostot ja tekstitiedostot.',
   'Set up the connection': 'Määritä yhteys',
   'Saved in': 'Asetukset tiedostossa',

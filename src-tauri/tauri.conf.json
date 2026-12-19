@@ -33,6 +33,9 @@
       "icons/icon.ico"
     ],
     "createUpdaterArtifacts": true,
+    "macOS": {
+      "signingIdentity": "-"
+    },
     "linux": {
       "deb": {
         "recommends": ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "libayatana-appindicator3-1"]
