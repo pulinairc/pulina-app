@@ -584,6 +584,7 @@ function miniState() {
       : null,
     summary: desk('miniSource') === 'off' ? null : miniSum,
     black: desk('miniBlack') === 'on',
+    relative: desk('miniTime') === 'relative',
     hidden: [...miniKeys('miniHidden')]
       .map((k) => state.buffers.get(k))
       .filter(Boolean)
