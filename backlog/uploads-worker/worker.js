@@ -97,7 +97,8 @@ export default {
     headers.set('etag', object.httpEtag);
     headers.set('cache-control', 'public, max-age=31536000, immutable');
     headers.set('x-content-type-options', 'nosniff');
-    headers.set('content-security-policy', "default-src 'none'; img-src 'self'; media-src 'self'; sandbox");
+    // No sandbox: it turns the origin opaque, so media-src 'self' stops matching and videos opened directly stay blank.
+    headers.set('content-security-policy', "default-src 'none'; img-src 'self'; media-src 'self'");
     if (object.range && request.headers.has('range')) {
       const { offset = 0, length = object.size - offset } = object.range;
       headers.set('content-range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
