@@ -31,7 +31,15 @@
       "icons/icon.png",
       "icons/icon.ico"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "linux": {
+      "deb": {
+        "recommends": ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "libayatana-appindicator3-1"]
+      },
+      "rpm": {
+        "recommends": ["gstreamer1-plugins-base", "gstreamer1-plugins-good", "libayatana-appindicator-gtk3"]
+      }
+    }
   },
   "plugins": {
     "updater": {

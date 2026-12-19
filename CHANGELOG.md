@@ -1,3 +1,15 @@
+### 1.31.0: 2026-12-19
+
+* Fix crash when media plugins are missing
+* Fix clipped mini window on Linux
+* Fix second app instance starting
+* Add recent talk to the mini window
+* Add folding and hiding mini window channels
+* Add aligned nicks in the mini window
+* Add mini window time and line settings
+* Add black mini window background
+* Change private chat avatars in the mini window
+
 ### 1.30.0: 2026-12-19
 
 * Add mini window with unread lines

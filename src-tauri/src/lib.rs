@@ -863,7 +863,11 @@ pub fn run() {
     video::apply();
     // With two TLS backends compiled in rustls will not choose, and a wss:// lobby-server link panics.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init()).plugin(tauri_plugin_notification::init());
+    let builder = tauri::Builder::default();
+    // A second launch brings the running window forward instead; the plugin must come first.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| desk::show_main(app.clone())));
+    let builder = builder.plugin(tauri_plugin_opener::init()).plugin(tauri_plugin_notification::init());
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_haptics::init());
     // Phones have no menu bar and one window size.
@@ -945,6 +949,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             status,
+            video::media_plays,
             video::video_safe,
             video::set_video_safe,
             backlog_peek,
