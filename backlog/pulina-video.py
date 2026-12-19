@@ -17,7 +17,8 @@ from pathlib import Path
 
 HOST, PORT = '127.0.0.1', 8734
 WORKER = 'https://pulina-uploads.digitoimisto-dude.workers.dev/upload'
-MAX_BYTES = 20 * 1024 * 1024
+# 100 MB, the most Cloudflare takes in one request.
+MAX_BYTES = 100 * 1000 * 1000
 VIDEO_TYPES = ('video/mp4', 'video/quicktime')
 CONVERT_CODECS = ('hevc',)
 HDR_TRANSFERS = ('arib-std-b67', 'smpte2084')
@@ -25,8 +26,8 @@ FORWARD = ('content-type', 'content-disposition', 'x-upload-key')
 # HDR to SDR: linear light, BT.709 primaries, Hable tone mapping, back to 8-bit video range.
 TO_SDR = ('zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,'
           'tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p')
-FFMPEG_TIMEOUT_S = 150
-WORKER_TIMEOUT_S = 120
+FFMPEG_TIMEOUT_S = 600
+WORKER_TIMEOUT_S = 240
 # Cloudflare refuses urllib's default User-Agent (error 1010).
 USER_AGENT = 'pulina-video/1.0 (+https://www.pulina.fi)'
 

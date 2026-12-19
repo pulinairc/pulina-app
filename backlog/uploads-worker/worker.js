@@ -3,7 +3,8 @@
 //   POST /upload            raw body, Content-Type, Content-Disposition -> 201, Location
 //   GET  /p/<id>/<name>     the file
 //   DELETE /p/<id>/<name>   with the secret: takes one file down
-const MAX_BYTES = 20 * 1024 * 1024;
+// 100 MB, the most Cloudflare takes in one request on the free and Pro plans.
+const MAX_BYTES = 100 * 1000 * 1000;
 const PUBLIC = 'https://up.pulina.fi/p/';
 // Only these, by declared type; the extension always comes from the type, never the name.
 const TYPES = {
