@@ -16,6 +16,7 @@ const SUMMARY_MODEL: &str = "google/gemini-3.8-flash";
 const SUMMARY_TIMEOUT: Duration = Duration::from_secs(90);
 // Room for the link markup; the app cuts the text itself at 500 shown characters.
 const SUMMARY_TOKENS: u32 = 8000;
+const BRIEF_TOKENS: u32 = 600;
 // Added after the user's own prompt, which can be edited, so an edit never breaks the links.
 const SUMMARY_FORMAT: &str = "Answer with one JSON object and nothing else, in this shape: \
 {\"overview\": \"two or three sentences on the whole span\", \"parts\": [{\"label\": \"the part of the day, like Last night\", \
@@ -104,6 +105,18 @@ pub async fn summary(key: &str, model: &str, lines: &[SummaryLine], prompt: &str
         "reasoning": { "effort": "low", "exclude": true },
     });
     complete(key, &body, SUMMARY_TIMEOUT, "summary").await
+}
+
+/// A few sentences for the mini window, from text that already holds the prompt and the lines.
+pub async fn brief(key: &str, model: &str, text: &str) -> Result<String, String> {
+    let model = model.trim();
+    let body = json!({
+        "model": if model.is_empty() { SUMMARY_MODEL } else { model },
+        "messages": [{ "role": "user", "content": text }],
+        "max_tokens": BRIEF_TOKENS,
+        "temperature": 0.3,
+    });
+    complete(key, &body, SUMMARY_TIMEOUT, "brief").await
 }
 
 fn summary_prompt(lines: &[SummaryLine], prompt: &str, now: &str) -> String {

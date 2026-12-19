@@ -1,3 +1,9 @@
+### 1.30.0: 2026-12-19
+
+* Add mini window with unread lines
+* Add tray icon and close to tray
+* Add summaries in the mini window
+
 ### 1.29.0: 2026-12-18
 
 * Add jumping to a typed time

@@ -1,13 +1,15 @@
 {
   "identifier": "default",
   "windows": [
-    "main"
+    "main",
+    "mini"
   ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
     "opener:default",
     "notification:default",
-    "core:webview:allow-set-webview-zoom"
+    "core:webview:allow-set-webview-zoom",
+    "core:window:allow-set-size"
   ]
 }

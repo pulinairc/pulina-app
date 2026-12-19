@@ -136,6 +136,9 @@
       <button id="open-inbox" class="icon-btn" type="button" aria-label="Highlights" data-tip="Highlights">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9"/></svg>
       </button>
+      <button id="open-mini" class="icon-btn" type="button" aria-label="Mini window" data-tip="Mini window" aria-pressed="false" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="12" width="7" height="6" rx="1"/></svg>
+      </button>
       <button id="gear" class="icon-btn" type="button" aria-label="Settings" data-tip="Settings" aria-controls="settings">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       </button>
@@ -176,6 +179,7 @@
       <button class="inbox-tab" type="button" role="tab" data-tab="chat">Chat</button>
       <button class="inbox-tab" type="button" role="tab" data-tab="music">Music</button>
       <button class="inbox-tab" type="button" role="tab" data-tab="ai">AI</button>
+      <button id="window-tab" class="inbox-tab" type="button" role="tab" data-tab="window" hidden>Window</button>
       <button class="inbox-tab" type="button" role="tab" data-tab="files">Files</button>
       <button class="inbox-tab" type="button" role="tab" data-tab="people">People</button>
       <button id="chan-tab" class="inbox-tab" type="button" role="tab" data-tab="channel" hidden>Channel</button>
@@ -433,6 +437,64 @@
       <label class="field-label" for="ai-summary-model">Model</label>
       <input id="ai-summary-model" class="field mono-field" type="text" autocomplete="off" spellcheck="false" placeholder="google/gemini-3.8-flash">
       <p class="hint">Any model id from <a href="https://openrouter.ai/models">OpenRouter's model list</a>. Leave it empty for the default.</p>
+    </section>
+    <section data-tab="window">
+      <h3>Tray</h3>
+      <label class="switch-row" for="tray-toggle">
+        <span>Show an icon in the tray</span>
+        <input id="tray-toggle" class="switch" type="checkbox" role="switch" data-desk="tray">
+      </label>
+      <div id="mini-close-row">
+        <label class="switch-row" for="close-tray-toggle">
+          <span>Closing the window keeps the app running in the tray</span>
+          <input id="close-tray-toggle" class="switch" type="checkbox" role="switch" data-desk="closeToTray">
+        </label>
+        <p class="hint">Off: closing quits, with your quit message.</p>
+      </div>
+    </section>
+    <section data-tab="window">
+      <h3>Mini window</h3>
+      <label class="switch-row" for="mini-start-toggle">
+        <span>Open it at start</span>
+        <input id="mini-start-toggle" class="switch" type="checkbox" role="switch" data-desk="miniAtStart">
+      </label>
+      <label class="switch-row" for="mini-top-toggle">
+        <span>Keep it above other windows</span>
+        <input id="mini-top-toggle" class="switch" type="checkbox" role="switch" data-desk="miniOnTop">
+      </label>
+      <label class="switch-row" for="mini-close-toggle">
+        <span>Show it when the main window closes to the tray</span>
+        <input id="mini-close-toggle" class="switch" type="checkbox" role="switch" data-desk="miniOnClose">
+      </label>
+      <span class="field-label">Lines per channel</span>
+      <div class="segments" role="radiogroup" aria-label="Lines per channel" data-desk="miniLines">
+        <button type="button" role="radio" data-value="1">1</button>
+        <button type="button" role="radio" data-value="3">3</button>
+        <button type="button" role="radio" data-value="5">5</button>
+      </div>
+    </section>
+    <section data-tab="window">
+      <h3>Summary in the mini window</h3>
+      <span class="field-label">Written by</span>
+      <div class="segments" role="radiogroup" aria-label="Written by" data-desk="miniSource">
+        <button type="button" role="radio" data-value="off">Off</button>
+        <button type="button" role="radio" data-value="claude">Claude Code</button>
+        <button type="button" role="radio" data-value="local">Local model</button>
+        <button type="button" role="radio" data-value="openrouter">OpenRouter</button>
+      </div>
+      <p class="hint">Claude Code runs on this computer with its own login. A local model runs in Ollama or anything else that answers the OpenAI chat address. OpenRouter uses the key in the AI tab. The lines go to the one you pick, about every 10 minutes while the mini window is open.</p>
+      <div id="mini-local">
+        <label class="field-label" for="mini-address">Address</label>
+        <input id="mini-address" class="field mono-field" type="text" autocomplete="off" spellcheck="false" placeholder="http://localhost:11434" data-desk="miniAddress">
+      </div>
+      <label class="field-label" for="mini-model">Model</label>
+      <input id="mini-model" class="field mono-field" type="text" autocomplete="off" spellcheck="false" placeholder="haiku, llama3.2 or an OpenRouter model id" data-desk="miniModel">
+      <span class="field-label">Covers</span>
+      <div class="segments" role="radiogroup" aria-label="Covers" data-desk="miniSpan">
+        <button type="button" role="radio" data-value="unread">Unread</button>
+        <button type="button" role="radio" data-value="hour">Last hour</button>
+        <button type="button" role="radio" data-value="4h">Last 4 hours</button>
+      </div>
     </section>
     <section data-tab="music">
       <h3>Last.fm</h3>
