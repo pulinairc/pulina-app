@@ -137,7 +137,7 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9"/></svg>
       </button>
       <button id="open-mini" class="icon-btn" type="button" aria-label="Mini window" data-tip="Mini window" aria-pressed="false" hidden>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="12" width="7" height="6" rx="1"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="2.5"/><rect x="11" y="11" width="8" height="7" rx="1.2"/></svg>
       </button>
       <button id="gear" class="icon-btn" type="button" aria-label="Settings" data-tip="Settings" aria-controls="settings">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -492,7 +492,7 @@
         <button type="button" role="radio" data-value="local">Local model</button>
         <button type="button" role="radio" data-value="openrouter">OpenRouter</button>
       </div>
-      <p class="hint">Claude Code runs on this computer with its own login. A local model runs in Ollama or anything else that answers the OpenAI chat address. OpenRouter uses the key in the AI tab. The lines go to the one you pick, about every 10 minutes while the mini window is open.</p>
+      <p class="hint">Claude Code runs on this computer with its own login. A local model runs in Ollama or anything else that answers the OpenAI chat address. OpenRouter uses the key in the AI tab. The lines go to the one you pick, when the talk has gone on another 30 minutes, or when you press the refresh button.</p>
       <div id="mini-local">
         <label class="field-label" for="mini-address">Address</label>
         <input id="mini-address" class="field mono-field" type="text" autocomplete="off" spellcheck="false" placeholder="http://localhost:11434" data-desk="miniAddress">

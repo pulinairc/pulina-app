@@ -415,13 +415,16 @@ const DESK_DEFAULTS = {
 const MINI_SEND_MS = 300;
 const MINI_RELATIVE_EVERY_MS = 30 * 1000;
 const MINI_OPEN_LINES = 8;
+// The most lines per channel the mini window may fill a tall window with.
+const MINI_MAX_LINES = 30;
 const MINI_RECENT_CHANNELS = 6;
-const MINI_CONTEXT_LINES = 2;
+const MINI_CONTEXT_HOURS = 3;
 const MINI_SUMMARY_LINES = 400;
-const MINI_SUMMARY_EVERY_MS = 10 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
+const MINI_SUMMARY_EVERY_MS = 30 * MINUTE_MS;
 const HOUR_MS = 60 * MINUTE_MS;
 const MINUTES_PER_HOUR = 60;
+const HOURS_PER_DAY = 24;
 const MINI_SPANS = { unread: 'Unread', hour: 'Last hour', '4h': 'Last 4 hours' };
 let deskStarted = false;
 let miniShown = false;
@@ -477,20 +480,17 @@ function miniLast(ts) {
   if (desk('miniTime') !== 'relative') {
     return clock(ts);
   }
-  const at = miniAgo(ts);
-  return /\d/.test(at) && sameDay(ts, Date.now()) ? t('{time} ago', { time: at }) : at;
+  return t('{time} ago', { time: miniAgo(ts) });
 }
 
-/** Relative time short enough for the mini window's narrow column: 5 min, 2 h, yesterday. */
+/** Relative time short enough for the mini window's narrow column: 5 min, 2 h, 3 d. */
 function miniAgo(ts) {
-  if (!sameDay(ts, Date.now())) {
-    return dayLabel(ts);
+  const mins = Math.max(1, Math.floor((Date.now() - ts) / MINUTE_MS));
+  if (mins < MINUTES_PER_HOUR) {
+    return `${mins} min`;
   }
-  const mins = Math.floor((Date.now() - ts) / MINUTE_MS);
-  if (mins < 1) {
-    return t('just now');
-  }
-  return mins < MINUTES_PER_HOUR ? `${mins} min` : `${Math.floor(mins / MINUTES_PER_HOUR)} h`;
+  const hours = Math.floor(mins / MINUTES_PER_HOUR);
+  return hours < HOURS_PER_DAY ? `${hours} h` : `${Math.floor(hours / HOURS_PER_DAY)} d`;
 }
 
 /** A highlight still waiting: not read in its chat and not checked off in the highlights. */
@@ -558,7 +558,11 @@ function miniHighlights(chans) {
     const lines = chatLines(b);
     lines.forEach((l, i) => {
       if (l.id > seen && pendingHighlight(l)) {
-        out.push({ ...miniChannel(b), line: miniLine(l), before: lines.slice(Math.max(0, i - MINI_CONTEXT_LINES), i).map(miniLine) });
+        out.push({
+          ...miniChannel(b),
+          line: miniLine(l),
+          before: lines.slice(Math.max(0, i - Number(desk('miniLines')) + 1), i).map(miniLine),
+        });
       }
     });
   }
@@ -587,7 +591,8 @@ function miniState() {
     total: chans.reduce((sum, b) => sum + attentionCount(b), 0),
     onTop: desk('miniOnTop') === 'on',
     last: last ? miniLast(last) : '',
-    channels: shown.map((b) => ({ ...miniChannel(b), lines: chatLines(b).slice(-n).map(miniLine) })),
+    channels: shown.map((b) => ({ ...miniChannel(b), lines: chatLines(b).slice(-Math.max(n, MINI_MAX_LINES)).map(miniLine) })),
+    perChannel: n,
     highlights: miniHighlights(chans),
     open: open
       ? {
@@ -604,7 +609,7 @@ function miniState() {
     hidden: [...miniKeys('miniHidden')]
       .map((k) => state.buffers.get(k))
       .filter(Boolean)
-      .map(miniChannel),
+      .map((b) => ({ ...miniChannel(b), highlights: chatLines(b).filter(pendingHighlight).length })),
   };
 }
 
@@ -622,7 +627,13 @@ function sendMini() {
   }
   clearTimeout(miniTimer);
   miniTimer = setTimeout(() => {
-    window.__TAURI__.event.emitTo('mini', 'mini-state', miniState()).catch(() => {});
+    let payload;
+    try {
+      payload = miniState();
+    } catch (e) {
+      payload = { failed: String(e?.stack || e) };
+    }
+    window.__TAURI__.event.emitTo('mini', 'mini-state', payload).catch(() => {});
     writeMiniSummary(false);
   }, MINI_SEND_MS);
 }
@@ -639,16 +650,25 @@ function trayAlert() {
 }
 
 /** The lines the mini window's summary covers: one channel or all, unread or a recent span. */
+/** Unread lines come with the hours of talk before them, marked NEW, so the summary can explain them. */
 function miniSummaryLines(key, span) {
   const since = span === 'hour' ? Date.now() - HOUR_MS : span === '4h' ? Date.now() - 4 * HOUR_MS : null;
+  const context = Date.now() - MINI_CONTEXT_HOURS * HOUR_MS;
   const bufs = key
     ? [state.buffers.get(key)].filter(Boolean)
     : [...state.buffers.values()].filter((b) => !isHidden(b) && (since || wantsAttention(b)));
-  const lines = bufs.flatMap((b) =>
-    chatLines(b)
-      .filter((l) => (since ? l.ts >= since : l.id > (readMap[b.key] ?? Infinity)))
-      .map((l) => ({ ts: l.ts, at: key ? clock(l.ts) : `${clock(l.ts)} ${label(b)}`, nick: l.nick, text: stripFormatting(l.text) })),
-  );
+  const lines = bufs.flatMap((b) => {
+    const seen = readMap[b.key] ?? Infinity;
+    const isNew = (l) => !since && l.id > seen;
+    return chatLines(b)
+      .filter((l) => (since ? l.ts >= since : isNew(l) || l.ts >= context))
+      .map((l) => ({
+        ts: l.ts,
+        at: `${clock(l.ts)}${key ? '' : ` ${label(b)}`}${isNew(l) ? ' NEW' : ''}`,
+        nick: l.nick,
+        text: stripFormatting(l.text),
+      }));
+  });
   return lines.sort((a, b) => a.ts - b.ts).slice(-MINI_SUMMARY_LINES);
 }
 
@@ -659,7 +679,10 @@ async function writeMiniSummary(force) {
   }
   const key = miniView;
   let span = key ? 'hour' : desk('miniSpan');
-  const fresh = miniSum.key === key && miniSum.source === source && Date.now() - miniSum.at < MINI_SUMMARY_EVERY_MS;
+  // On its own a new summary comes only after half an hour more of talk; the refresh button asks at once.
+  const newest = Math.max(0, ...[...state.buffers.values()].map((b) => chatLines(b).at(-1)?.ts || 0));
+  const same = miniSum.key === key && miniSum.source === source;
+  const fresh = same && (Date.now() - miniSum.at < MINI_SUMMARY_EVERY_MS || newest <= (miniSum.upTo ?? 0));
   if (fresh && !force) {
     return;
   }
@@ -683,9 +706,15 @@ async function writeMiniSummary(force) {
   miniSum = { ...miniSum, label: label_, busy: true, key, source };
   sendMini();
   const nick = state.me[open?.net ?? state.networks[0]] || 'me';
+  const rules =
+    'Use the earlier talk to explain what is meant. Leave out what the messages do not explain; never say that something is unclear or missing. ' +
+    'Plain text, no lists, no markdown, no message times.';
   const prompt =
-    `In at most 2 short sentences in ${summaryLanguage()}, tell ${nick} what these IRC messages talked about: ` +
-    'who said what, and anything still waiting for an answer. Plain text, no lists, no markdown, no message times.';
+    span === 'unread'
+      ? `Lines marked NEW are unread by ${nick}; the rest is the talk before them. In at most 3 short sentences in ${summaryLanguage()}, ` +
+        `tell ${nick} what the NEW messages are about and what led to them, and anything waiting for an answer from ${nick}. ${rules}`
+      : `In at most 3 short sentences in ${summaryLanguage()}, tell ${nick} what this IRC talk was about: the topics, who said what, ` +
+        `and anything waiting for an answer from ${nick}. ${rules}`;
   try {
     const text = await invoke('mini_summary', {
       source,
@@ -695,7 +724,7 @@ async function writeMiniSummary(force) {
       lines: lines.map(({ at, nick, text }) => ({ at, nick, text })),
       prompt,
     });
-    miniSum = { text, label: label_, busy: false, error: '', at: Date.now(), key, source };
+    miniSum = { text, label: label_, busy: false, error: '', at: Date.now(), key, source, upTo: newest };
   } catch (e) {
     miniSum = { text: '', label: label_, busy: false, error: String(e), at: Date.now(), key, source };
   }

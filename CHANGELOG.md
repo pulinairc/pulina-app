@@ -1,3 +1,22 @@
+### 1.33.0: 2026-12-19
+
+* Add highlight count to hidden mini channels
+* Add mark read button to mini channels
+* Change mini window to fill room with more talk
+* Change mini highlight glow to the window edge
+* Remove hover background from mini lines
+* Change mini window to fit its content
+* Change mini highlight card to compact lines
+* Change mini summary to 5 lines at most
+* Change mini list to start at newest lines
+* Change tray icon to a one-colour lamp
+* Add closing the mini window summary
+* Add refresh button to the mini window summary
+* Change summaries to come after 30 minutes of talk
+* Change summaries to explain unread from earlier talk
+* Change mini window to tighter lines
+* Fix small mini window button
+
 ### 1.32.0: 2026-12-19
 
 * Add checking off highlights in the mini window
