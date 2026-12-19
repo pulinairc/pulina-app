@@ -2021,6 +2021,7 @@ function renderStatus(message) {
 
 function showToast(text) {
   clearTimeout(toastTimer);
+  el.toast.classList.remove('busy', 'measured', 'finishing');
   el.toast.textContent = text;
   el.toast.hidden = false;
   // A message ending in … is work in progress: it stays until the next one.
@@ -2033,6 +2034,7 @@ function showToast(text) {
 
 function hideToast() {
   el.toast.hidden = true;
+  el.toast.classList.remove('busy', 'measured', 'finishing');
   el.toast.dataset.sticky = '';
 }
 
@@ -8056,6 +8058,7 @@ async function start() {
     sendMini();
   });
   await listen('mini-action', (e) => onMiniAction(e.payload));
+  await listen('upload-progress', (e) => showUploadProgress(e.payload));
   await listen('mini-shown', (e) => showMiniShown(e.payload));
   await listen('mark-all-read', markAllRead);
   await listen('buffer', (e) => onBuffer(e.payload));
@@ -10437,11 +10440,36 @@ function insertLink(url) {
   el.input.focus();
 }
 
+const UPLOAD_BASE_MS = 3000;
+const SEND_MS_PER_MB = 500;
+// Pulina's host turns most videos into H.264 first, a few seconds per MB.
+const CONVERT_MS_PER_MB = 5000;
+
+/** About how long a file takes to send, so the toast's bar fills at a believable pace. */
+function uploadEstimateMs(file) {
+  const mb = file.size / 1e6;
+  const perMb = file.type.startsWith('video/') ? CONVERT_MS_PER_MB : SEND_MS_PER_MB;
+  return Math.round(UPLOAD_BASE_MS + mb * perMb);
+}
+
+/** The bytes the app has sent: the bar follows them, and stays full while the host finishes. */
+function showUploadProgress({ sent, total }) {
+  if (!el.toast.classList.contains('busy')) {
+    return;
+  }
+  const share = Math.min(1, sent / total);
+  el.toast.style.setProperty('--sent', String(share));
+  el.toast.classList.add('measured');
+  el.toast.classList.toggle('finishing', share >= 1);
+}
+
 async function uploadFiles(files) {
   const targets = await uploadTargets();
   for (const file of files) {
     const name = file.name || `pasted.${file.type.split('/')[1] || 'png'}`;
     renderStatus(t('Uploading {name}…', { name }));
+    el.toast.style.setProperty('--busy-ms', `${uploadEstimateMs(file)}ms`);
+    el.toast.classList.add('busy');
     const bytes = new Uint8Array(await file.arrayBuffer());
     let failure = '';
     for (const target of targets) {

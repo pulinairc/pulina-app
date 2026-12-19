@@ -80,6 +80,9 @@ pub struct Snapshot {
     /// lobby-server has a place for attachments (its `[upload]`); older servers leave it out.
     #[serde(default)]
     pub uploads: bool,
+    /// lobby-server takes a file in pieces (`upload_part`); older servers leave it out.
+    #[serde(default)]
+    pub upload_parts: bool,
 }
 
 pub struct Hub {
@@ -268,7 +271,7 @@ impl Hub {
         let channels = lock(&self.channels).values().cloned().collect();
         let people = self.store.people().unwrap_or_default();
         let settings = self.store.settings().unwrap_or_default();
-        Snapshot { networks, channels, people, settings, uploads: false }
+        Snapshot { networks, channels, people, settings, uploads: false, upload_parts: false }
     }
 
     pub fn history(&self, net: &str, buffer: &str, before: Option<i64>) -> Result<Vec<Line>, String> {

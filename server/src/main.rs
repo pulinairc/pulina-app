@@ -151,7 +151,7 @@ const NETWORK_CHANGES_OFF: &str = "This lobby-server does not allow changing net
 
 fn answer(hub: &Arc<Hub>, path: &Path, changes: bool, msg: ClientMsg) -> Option<ServerMsg> {
     Some(match msg {
-        ClientMsg::Hello { .. } | ClientMsg::Upload { .. } => return None,
+        ClientMsg::Hello { .. } | ClientMsg::Upload { .. } | ClientMsg::UploadPart { .. } => return None,
         ClientMsg::History { id, net, buffer, before } => reply(id, to_json(hub.history(&net, &buffer, before))),
         ClientMsg::Recent { id } => reply(id, to_json(hub.recent_buffers())),
         ClientMsg::Around { id, net, buffer, line } => reply(id, to_json(hub.around(&net, &buffer, line))),
@@ -178,11 +178,30 @@ fn answer(hub: &Arc<Hub>, path: &Path, changes: bool, msg: ClientMsg) -> Option<
 }
 
 /// Put a file where the config says, off the connection's loop so events keep flowing meanwhile.
-async fn store_upload(target: &Option<upload::Target>, name: String, mime: String, data: &str) -> Result<String, String> {
-    use base64::Engine;
+async fn store_upload(
+    target: &Option<upload::Target>,
+    name: String,
+    mime: String,
+    bytes: Result<Vec<u8>, String>,
+) -> Result<String, String> {
     let target = target.as_ref().ok_or("lobby-server has no place for files set up")?;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
-    upload::send(target, upload::File { name, mime, bytes }).await
+    upload::send(target, upload::File { name, mime, bytes: bytes? }).await
+}
+
+fn decode(data: &str) -> Result<Vec<u8>, String> {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())
+}
+
+/// Adds a piece to the file being sent; the answer is the bytes so far.
+fn add_part(parts: &mut Vec<u8>, data: &str) -> Result<usize, String> {
+    let piece = decode(data)?;
+    if parts.len() + piece.len() > upload::MAX_BYTES {
+        parts.clear();
+        return Err(format!("Files up to {} MB can be sent", upload::MAX_BYTES / 1000 / 1000));
+    }
+    parts.extend_from_slice(&piece);
+    Ok(parts.len())
 }
 
 async fn serve(
@@ -211,10 +230,11 @@ async fn serve(
 
     // Subscribe before the snapshot, so nothing falls between them.
     let mut events = hub.subscribe();
-    let snapshot = || lobby_core::hub::Snapshot { uploads: uploads.is_some(), ..hub.snapshot() };
+    let snapshot = || lobby_core::hub::Snapshot { uploads: uploads.is_some(), upload_parts: true, ..hub.snapshot() };
     sink.send(send(ServerMsg::Welcome { snapshot: snapshot() })).await.map_err(|e| e.to_string())?;
     let mut ping = tokio::time::interval(PING_EVERY);
     let (stored, mut stored_rx) = tokio::sync::mpsc::unbounded_channel::<ServerMsg>();
+    let mut parts = Vec::new();
 
     loop {
         tokio::select! {
@@ -230,10 +250,15 @@ async fn serve(
                 Some(Err(e)) => return Err(e.to_string()),
                 Some(Ok(Message::Text(text))) => {
                     let Ok(msg) = serde_json::from_str::<ClientMsg>(text.as_str()) else { continue };
-                    if let ClientMsg::Upload { id, name, mime, data } = msg {
+                    if let ClientMsg::UploadPart { id, data } = msg {
+                        sink.send(send(reply(id, to_json(add_part(&mut parts, &data))))).await.map_err(|e| e.to_string())?;
+                        continue;
+                    }
+                    if let ClientMsg::Upload { id, name, mime, data, parts: from_parts } = msg {
+                        let bytes = if from_parts { Ok(std::mem::take(&mut parts)) } else { decode(&data) };
                         let (stored, uploads) = (stored.clone(), Arc::clone(&uploads));
                         tokio::spawn(async move {
-                            let result = store_upload(&uploads, name, mime, &data).await;
+                            let result = store_upload(&uploads, name, mime, bytes).await;
                             let _ = stored.send(reply(id, to_json(result)));
                         });
                         continue;
@@ -253,6 +278,15 @@ async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collects_upload_parts() {
+        let mut parts = Vec::new();
+        assert_eq!(add_part(&mut parts, "aGk="), Ok(2));
+        assert_eq!(add_part(&mut parts, "IQ=="), Ok(3));
+        assert_eq!(parts, b"hi!");
+        assert!(add_part(&mut parts, "not base64!").is_err());
+    }
 
     #[test]
     fn compares_secrets() {
