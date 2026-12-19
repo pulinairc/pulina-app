@@ -347,6 +347,51 @@ a:focus-visible {
   display: none;
 }
 
+/* Work under way: a bar filling from the left edge, drawn over the toast so its size never changes.
+   Without progress from the app it fills at a guessed pace, slowing towards the end. */
+.toast.busy {
+  overflow: hidden;
+}
+.toast.busy::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: toast-fill var(--busy-ms, 10s) cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+/* Real progress once the app hears it: the bar follows the bytes sent, then pulses while the host finishes. */
+.toast.busy.measured::after {
+  transform: scaleX(var(--sent, 0));
+  transition: transform 0.25s linear;
+  animation: none;
+}
+.toast.busy.finishing::after {
+  transform: none;
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+@keyframes toast-fill {
+  to {
+    transform: scaleX(0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast.busy::after {
+    opacity: 0.5;
+    transform: none;
+    animation: none;
+  }
+  .toast.busy.measured::after {
+    opacity: 1;
+    transform: scaleX(var(--sent, 0));
+    transition: none;
+  }
+}
+
 /* Log */
 
 #log {

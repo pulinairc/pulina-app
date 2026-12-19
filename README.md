@@ -379,6 +379,11 @@ app    {"type":"save_person","id":3,"person":{"id":0,"name":"Kaisla","nicks":["k
 app    {"type":"set_setting","id":4,"key":"read","value":"{...}"}
 app    {"type":"upload","id":5,"name":"photo.png","mime":"image/png","data":"<base64>"}
 server {"type":"reply","id":5,"data":"https://files.example.org/3f2a.../photo.png","error":null}
+app    {"type":"upload_part","id":6,"data":"<base64, up to 1 MB>"}
+server {"type":"reply","id":6,"data":1048576,"error":null}
+app    {"type":"upload","id":7,"name":"clip.mp4","mime":"video/mp4","data":"","parts":true}
 ```
+
+A server that sends `"upload_parts":true` in its snapshot takes a file in pieces: each reply counts the bytes received so far, which is what the app's progress bar shows.
 
 </details>

@@ -1,3 +1,7 @@
+### 1.34.0: 2026-12-19
+
+* Add a real progress bar to uploads
+
 ### 1.33.3: 2026-12-19
 
 * Change uploads to allow videos up to 100 MB

@@ -14,6 +14,7 @@ mod lastfm;
 mod macos;
 #[cfg(desktop)]
 mod mini_fit;
+mod parts;
 mod preview;
 mod remote;
 mod sftp;
@@ -262,7 +263,7 @@ const SERVER_UPLOAD_WAIT: std::time::Duration = std::time::Duration::from_secs(1
 /// Send a file where `x-target` says (JSON with a `kind`) and return its address. The file comes
 /// as raw bytes; its name (URI-encoded) and type come as the `x-name` and `x-type` headers.
 #[tauri::command]
-async fn upload(state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+async fn upload(app: AppHandle, state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> Result<String, String> {
     use base64::Engine;
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("Expected the file's bytes".into());
@@ -273,15 +274,21 @@ async fn upload(state: State<'_, AppState>, request: tauri::ipc::Request<'_>) ->
     let mime = header("x-type");
     let target: serde_json::Value = serde_json::from_str(&header("x-target")).map_err(|e| e.to_string())?;
     let file = lobby_core::upload::File { name, mime, bytes: bytes.clone() };
+    let progress = parts::reporter(&app, file.bytes.len());
 
     match target["kind"].as_str() {
         Some("server") => {
             let Source::Remote(remote) = state.source() else {
                 return Err("Not connected to a lobby-server".into());
             };
-            let data = base64::engine::general_purpose::STANDARD.encode(&file.bytes);
-            let (name, mime) = (file.name, file.mime);
-            from_value(remote.request_within(SERVER_UPLOAD_WAIT, |id| ClientMsg::Upload { id, name, mime, data }).await?)
+            let lobby_core::upload::File { name, mime, bytes } = file;
+            if remote.snapshot().upload_parts {
+                parts::send(&remote, &bytes, &progress).await?;
+                let done = |id| ClientMsg::Upload { id, name, mime, data: String::new(), parts: true };
+                return from_value(remote.request_within(SERVER_UPLOAD_WAIT, done).await?);
+            }
+            let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+            from_value(remote.request_within(SERVER_UPLOAD_WAIT, |id| ClientMsg::Upload { id, name, mime, data, parts: false }).await?)
         }
         Some("sftp") => {
             let sftp: sftp::Sftp = serde_json::from_value(target).map_err(|e| format!("SFTP settings: {e}"))?;
@@ -289,7 +296,7 @@ async fn upload(state: State<'_, AppState>, request: tauri::ipc::Request<'_>) ->
         }
         _ => {
             let target: lobby_core::upload::Target = serde_json::from_value(target).map_err(|e| format!("Upload settings: {e}"))?;
-            lobby_core::upload::send(&target, file).await
+            lobby_core::upload::send_watched(&target, file, progress).await
         }
     }
 }

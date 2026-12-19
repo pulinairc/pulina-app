@@ -2,6 +2,7 @@
 //! a file host that answers with the file's address, or catbox.moe. Each returns the
 //! address the file can be opened at.
 
+use crate::counted::{self, Progress};
 use rusty_s3::{Bucket, Credentials, S3Action, UrlStyle};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -66,17 +67,22 @@ pub struct File {
 }
 
 pub async fn send(target: &Target, file: File) -> Result<String, String> {
+    send_watched(target, file, counted::unwatched()).await
+}
+
+/// Like `send`, reporting the bytes sent so far as they go out.
+pub async fn send_watched(target: &Target, file: File, progress: Progress) -> Result<String, String> {
     if file.bytes.len() > MAX_BYTES {
         return Err(format!("Files up to {} MB can be sent", MAX_BYTES / 1000 / 1000));
     }
     match target {
-        Target::FileHost { url } => file_host(url, file).await,
+        Target::FileHost { url } => file_host(url, file, progress).await,
         Target::S3 { endpoint, region, bucket, access_key, secret_key, public_url } => {
             let region = if region.is_empty() { DEFAULT_REGION } else { region };
-            s3(endpoint, region, bucket, &Credentials::new(access_key, secret_key), public_url, file).await
+            s3(endpoint, region, bucket, &Credentials::new(access_key, secret_key), public_url, file, progress).await
         }
         Target::Folder { dir, public_url } => folder(dir, public_url, file).await,
-        Target::Catbox => catbox(file).await,
+        Target::Catbox => catbox(file, progress).await,
     }
 }
 
@@ -114,7 +120,7 @@ fn joined(base: &str, path: &str) -> String {
     format!("{}/{path}", base.trim_end_matches('/'))
 }
 
-async fn file_host(url: &str, file: File) -> Result<String, String> {
+async fn file_host(url: &str, file: File, progress: Progress) -> Result<String, String> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err("Set a file host address in Settings first".into());
     }
@@ -127,7 +133,8 @@ async fn file_host(url: &str, file: File) -> Result<String, String> {
         .post(url)
         .header(reqwest::header::CONTENT_TYPE, if file.mime.is_empty() { "application/octet-stream" } else { &file.mime })
         .header(reqwest::header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''{name}"))
-        .body(file.bytes)
+        .header(reqwest::header::CONTENT_LENGTH, file.bytes.len())
+        .body(counted::body(file.bytes, progress))
         .send()
         .await
         .map_err(|e| format!("Upload failed: {}", why(&e)))?;
@@ -146,7 +153,15 @@ async fn file_host(url: &str, file: File) -> Result<String, String> {
         .ok_or("The file host did not say where the file went".into())
 }
 
-async fn s3(endpoint: &str, region: &str, bucket: &str, credentials: &Credentials, public_url: &str, file: File) -> Result<String, String> {
+async fn s3(
+    endpoint: &str,
+    region: &str,
+    bucket: &str,
+    credentials: &Credentials,
+    public_url: &str,
+    file: File,
+    progress: Progress,
+) -> Result<String, String> {
     let key = stored_name(&file.name, &file.mime)?;
     let endpoint = reqwest::Url::parse(endpoint).map_err(|e| format!("The S3 address: {e}"))?;
     let bucket =
@@ -155,7 +170,8 @@ async fn s3(endpoint: &str, region: &str, bucket: &str, credentials: &Credential
     let res = client()?
         .put(url)
         .header(reqwest::header::CONTENT_TYPE, &file.mime)
-        .body(file.bytes)
+        .header(reqwest::header::CONTENT_LENGTH, file.bytes.len())
+        .body(counted::body(file.bytes, progress))
         .send()
         .await
         .map_err(|e| format!("Upload failed: {}", why(&e)))?;
@@ -192,8 +208,12 @@ fn why(e: &dyn std::error::Error) -> String {
     text
 }
 
-async fn catbox(file: File) -> Result<String, String> {
-    let part = reqwest::multipart::Part::bytes(file.bytes).file_name(file.name).mime_str(&file.mime).map_err(|e| e.to_string())?;
+async fn catbox(file: File, progress: Progress) -> Result<String, String> {
+    let length = file.bytes.len() as u64;
+    let part = reqwest::multipart::Part::stream_with_length(counted::body(file.bytes, progress), length)
+        .file_name(file.name)
+        .mime_str(&file.mime)
+        .map_err(|e| e.to_string())?;
     let form = reqwest::multipart::Form::new().text("reqtype", "fileupload").part("fileToUpload", part);
     let res = client()?.post(CATBOX_API).multipart(form).send().await.map_err(|e| format!("Upload failed: {}", why(&e)))?;
     let status = res.status();
@@ -252,8 +272,16 @@ mod tests {
             secret_key: "secret".into(),
             public_url: "https://f.example.org".into(),
         };
-        let url = send(&target, File { name: "a.txt".into(), mime: "text/plain".into(), bytes: b"hi".to_vec() }).await.unwrap();
+        let sent = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let seen = std::sync::Arc::clone(&sent);
+        let progress: Progress = std::sync::Arc::new(move |n| seen.store(n, std::sync::atomic::Ordering::Relaxed));
+        let file = File { name: "a.txt".into(), mime: "text/plain".into(), bytes: b"hi".to_vec() };
+        let url = send_watched(&target, file, progress).await.unwrap();
         let request = server.await.unwrap();
+        // Hosts check the size before reading, so the counted body still goes out with its length.
+        assert!(request.to_lowercase().contains("content-length: 2"), "{request}");
+        assert!(!request.to_lowercase().contains("transfer-encoding"), "{request}");
+        assert_eq!(sent.load(std::sync::atomic::Ordering::Relaxed), 2);
         let key = url.strip_prefix("https://f.example.org/").unwrap();
         assert!(request.starts_with(&format!("PUT /files/{key}?")), "{request}");
         assert!(request.contains("X-Amz-Credential=key%2F") && request.contains("%2Fauto%2Fs3%2Faws4_request"), "{request}");
