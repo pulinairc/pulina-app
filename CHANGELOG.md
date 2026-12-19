@@ -1,3 +1,10 @@
+### 1.33.1: 2026-12-19
+
+* Fix dock badge counting highlights marked read
+* Fix mini mark read leaving the highlight in the app
+* Change mini highlights to mark the word
+* Fix mini highlight edge on macOS
+
 ### 1.33.0: 2026-12-19
 
 * Add highlight count to hidden mini channels
