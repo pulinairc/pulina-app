@@ -97,6 +97,19 @@ function count(c) {
   return c.count ? h('span', `cnt${c.mention ? ' me' : ''}`, String(c.count)) : h('span');
 }
 
+/** The message, with the words that name you marked as in the app. */
+function text(l) {
+  const x = h('span', 'x');
+  if (!l.words) {
+    x.textContent = l.text;
+    return x;
+  }
+  for (const [word, value] of l.words) {
+    x.append(word ? h('span', 'mention', value) : value);
+  }
+  return x;
+}
+
 function line(key, l, cls = '') {
   const row = h('div', `l${l.me ? ' me' : ''}${cls ? ` ${cls}` : ''}`);
   row.tabIndex = 0;
@@ -106,7 +119,7 @@ function line(key, l, cls = '') {
   const nick = h('span', 'n');
   nick.append(h('span', '', l.action ? `* ${l.nick}` : l.nick));
   nick.style.color = l.color;
-  row.append(time, nick, h('span', 'x', l.text));
+  row.append(time, nick, text(l));
   if (l.me) {
     row.append(button('done', t('Mark done'), () => act({ do: 'done', id: l.id }), ICONS.check));
   }

@@ -508,6 +508,7 @@ function miniLine(l) {
     at: miniTimeOf(l.ts),
     nick: l.nick,
     text: stripFormatting(l.text),
+    words: mentions(l.text, myWords(l.net)) ? tokenize(l.text, myWords(l.net)).map((x) => [x.type === 'mention', x.value]) : null,
     me: pendingHighlight(l),
     color: identity(l.nick).color,
     action: l.kind === 'action',
@@ -756,6 +757,7 @@ function onMiniAction(a) {
     return a.id ? openLine({ net: b.net, buffer: b.name, id: a.id }) : select(b.key);
   }
   if (a.do === 'read' && b) {
+    doneInBuffer(b);
     if (b.key === state.current) {
       markCurrentRead();
     } else {
@@ -783,6 +785,17 @@ function onMiniAction(a) {
   if (a.do === 'hide' && a.key) {
     return toggleMiniKey('miniHidden', a.key);
   }
+}
+
+/** Marking a chat read from the mini window checks off its highlights too, so the @ list agrees. */
+function doneInBuffer(b) {
+  const m = highlightMarks();
+  for (const l of [...inbox.lines.values(), ...b.lines]) {
+    if (key(l.net, l.buffer) === b.key && isHighlight(l)) {
+      m.done.add(l.id);
+    }
+  }
+  saveMarks(m.upTo, m.done);
 }
 
 function showMiniShown(on) {
