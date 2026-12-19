@@ -165,11 +165,6 @@ button {
   margin-left: -6px;
 }
 
-/* Relative times such as Yesterday need a wider column than 14:32:05. */
-:root.rel .l {
-  grid-template-columns: 9ch 6em minmax(0, 1fr);
-}
-
 .ch .ib:hover,
 .ch .ib:focus-visible {
   opacity: 1;
@@ -237,7 +232,8 @@ button {
 
 .l {
   display: grid;
-  grid-template-columns: 8ch 6em minmax(0, 1fr);
+  position: relative;
+  grid-template-columns: var(--time-w, 8ch) var(--nick-w, 6em) minmax(0, 1fr);
   gap: 6px;
   align-items: start;
   width: 100%;
@@ -274,7 +270,41 @@ button {
   text-align: right;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+/* A nick too long for the column fades out over its last letters. */
+.n.cut {
+  text-align: left;
+  mask-image: linear-gradient(to left, transparent, #000 1.6em);
+}
+
+.l {
+  cursor: pointer;
+}
+
+/* Checking a highlight off: the mark covers the line's end on hover, so nothing moves. */
+.done {
+  position: absolute;
+  top: 1px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--mention);
+  background: var(--mention-bg);
+  opacity: 0;
+}
+
+.l:hover .done,
+.done:focus-visible {
+  opacity: 1;
+}
+
+.done:hover {
+  background: var(--mention);
+  color: var(--bg);
 }
 
 .x {
