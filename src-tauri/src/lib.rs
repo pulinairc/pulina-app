@@ -1,7 +1,11 @@
 mod ai;
+#[cfg(desktop)]
+mod brief;
 mod config;
 #[cfg(target_os = "linux")]
 mod cursor;
+#[cfg(desktop)]
+mod desk;
 mod embed;
 #[cfg(target_os = "ios")]
 mod ios_volume;
@@ -741,6 +745,13 @@ fn say_goodbye(app: &AppHandle) {
     }
 }
 
+/// Quit from a menu: the goodbye goes out first, as the window's own close would send it.
+#[cfg(desktop)]
+fn quit(app: &AppHandle) {
+    say_goodbye(app);
+    app.exit(0);
+}
+
 /// Everything this app keeps on the device goes: the connection, history and previews. The SSH key
 /// stays, since servers may already trust it. The page clears its own storage first; then a restart.
 #[tauri::command]
@@ -870,16 +881,17 @@ pub fn run() {
             }
             #[cfg(target_os = "macos")]
             if event.id().0 == QUIT_MENU_ID {
-                say_goodbye(app);
-                app.exit(0);
+                quit(app);
             }
         })
         .plugin({
             use tauri_plugin_window_state::StateFlags;
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .with_denylist(&["mini"])
                 .build()
         })
+        .on_window_event(desk::on_window_event)
         .plugin(tauri_plugin_updater::Builder::new().build());
     builder
         .setup(|app| {
@@ -976,6 +988,18 @@ pub fn run() {
             set_quit_message,
             share_avatar,
             account_call,
+            #[cfg(desktop)]
+            desk::desk_prefs,
+            #[cfg(desktop)]
+            desk::tray_alert,
+            #[cfg(desktop)]
+            desk::show_main,
+            #[cfg(desktop)]
+            desk::mini_toggle,
+            #[cfg(desktop)]
+            desk::mini_open,
+            #[cfg(desktop)]
+            brief::mini_summary,
             reset_app
         ])
         .build(context)

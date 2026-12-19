@@ -394,6 +394,319 @@ const label = (b) => b.name || b.net;
 const messageHint = (b) => tv('Message {name}', b.name === '' ? 'network' : isChannel(b.name) ? '' : 'person', { name: label(b) });
 const isPrivate = (b) => b.name !== '' && !isChannel(b.name);
 
+// Desktop: the tray icon, closing to the tray and the mini window. These choices belong to this
+// computer, so they stay in local storage instead of syncing. The mini window draws what this sends.
+const DESK_DEFAULTS = {
+  tray: 'on',
+  closeToTray: 'on',
+  miniAtStart: 'off',
+  miniOnTop: 'on',
+  miniOnClose: 'on',
+  miniLines: '3',
+  miniSource: 'off',
+  miniSpan: 'unread',
+  miniAddress: '',
+  miniModel: '',
+};
+const MINI_SEND_MS = 300;
+const MINI_OPEN_LINES = 8;
+const MINI_CONTEXT_LINES = 2;
+const MINI_SUMMARY_LINES = 400;
+const MINI_SUMMARY_EVERY_MS = 10 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const MINI_SPANS = { unread: 'Unread', hour: 'Last hour', '4h': 'Last 4 hours' };
+let deskStarted = false;
+let miniShown = false;
+let miniView = null;
+let miniTimer = null;
+let trayAlertOn = null;
+let miniSum = { text: '', label: '', busy: false, error: '', at: 0, key: undefined, source: '' };
+
+const isDesktop = () => !['ios', 'android'].includes(PLATFORM.value);
+
+function desk(k) {
+  try {
+    return localStorage.getItem(`lobby.${k}`) ?? DESK_DEFAULTS[k];
+  } catch {
+    return DESK_DEFAULTS[k];
+  }
+}
+
+function setDesk(k, v) {
+  try {
+    localStorage.setItem(`lobby.${k}`, v);
+  } catch {
+    /* the default stays */
+  }
+  sendDeskPrefs();
+  miniSum.at = 0;
+  sendMini();
+}
+
+function sendDeskPrefs() {
+  const on = (k) => desk(k) === 'on';
+  invoke('desk_prefs', {
+    prefs: { tray: on('tray'), closeToTray: on('closeToTray'), miniOnClose: on('miniOnClose'), miniOnTop: on('miniOnTop') },
+  }).catch((e) => renderStatus(String(e)));
+}
+
+function startDesk() {
+  if (deskStarted || !isDesktop()) {
+    return;
+  }
+  deskStarted = true;
+  $('open-mini').hidden = false;
+  $('window-tab').hidden = false;
+  sendDeskPrefs();
+  if (desk('miniAtStart') === 'on') {
+    invoke('mini_open').catch(() => {});
+  }
+}
+
+const chatLines = (b) => b.lines.filter((l) => CHAT_KINDS.has(l.kind) && !isMuffled(l));
+
+function miniLine(l) {
+  return {
+    id: l.id,
+    at: clock(l.ts),
+    nick: l.nick,
+    text: stripFormatting(l.text),
+    me: !l.own && forMe(l),
+    color: identity(l.nick).color,
+    action: l.kind === 'action',
+  };
+}
+
+function miniChannel(b) {
+  const look = isPrivate(b) ? identity(b.name) : channelLook(b);
+  return {
+    key: b.key,
+    name: label(b),
+    private: isPrivate(b),
+    photo: look.photo ? shownPhoto(look.photo) : '',
+    color: look.color || '',
+    count: attentionCount(b),
+    mention: b.mention,
+  };
+}
+
+function miniHighlights(chans) {
+  const out = [];
+  for (const b of chans) {
+    const seen = readMap[b.key] ?? Infinity;
+    const lines = chatLines(b);
+    lines.forEach((l, i) => {
+      if (l.id > seen && !l.own && forMe(l)) {
+        out.push({ ...miniChannel(b), line: miniLine(l), before: lines.slice(Math.max(0, i - MINI_CONTEXT_LINES), i).map(miniLine) });
+      }
+    });
+  }
+  return out;
+}
+
+function miniState() {
+  const chans = [...state.buffers.values()].filter(wantsAttention).sort((a, b) => attentionCount(b) - attentionCount(a));
+  const n = Number(desk('miniLines'));
+  const open = miniView && state.buffers.get(miniView);
+  const last = Math.max(0, ...[...state.buffers.values()].map((b) => b.lines.at(-1)?.ts || 0));
+  return {
+    total: chans.reduce((sum, b) => sum + attentionCount(b), 0),
+    onTop: desk('miniOnTop') === 'on',
+    last: last ? clock(last) : '',
+    channels: chans.map((b) => ({ ...miniChannel(b), lines: chatLines(b).slice(-n).map(miniLine) })),
+    highlights: miniHighlights(chans),
+    open: open
+      ? {
+          ...miniChannel(open),
+          seen: readMap[open.key] ?? 0,
+          lines: chatLines(open)
+            .slice(-MINI_OPEN_LINES)
+            .map((l) => ({ ...miniLine(l), fresh: l.id > (readMap[open.key] ?? Infinity) })),
+          others: chans.filter((b) => b !== open).map(miniChannel),
+        }
+      : null,
+    summary: desk('miniSource') === 'off' ? null : miniSum,
+  };
+}
+
+function sendMini() {
+  trayAlert();
+  if (!miniShown) {
+    return;
+  }
+  clearTimeout(miniTimer);
+  miniTimer = setTimeout(() => {
+    window.__TAURI__.event.emitTo('mini', 'mini-state', miniState()).catch(() => {});
+    writeMiniSummary(false);
+  }, MINI_SEND_MS);
+}
+
+function trayAlert() {
+  if (!deskStarted) {
+    return;
+  }
+  const on = [...state.buffers.values()].some((b) => b.mention && wantsAttention(b));
+  if (on !== trayAlertOn) {
+    trayAlertOn = on;
+    invoke('tray_alert', { on }).catch(() => {});
+  }
+}
+
+/** The lines the mini window's summary covers: one channel or all, unread or a recent span. */
+function miniSummaryLines(key, span) {
+  const since = span === 'hour' ? Date.now() - HOUR_MS : span === '4h' ? Date.now() - 4 * HOUR_MS : null;
+  const bufs = key
+    ? [state.buffers.get(key)].filter(Boolean)
+    : [...state.buffers.values()].filter((b) => !isHidden(b) && (since || wantsAttention(b)));
+  const lines = bufs.flatMap((b) =>
+    chatLines(b)
+      .filter((l) => (since ? l.ts >= since : l.id > (readMap[b.key] ?? Infinity)))
+      .map((l) => ({ ts: l.ts, at: key ? clock(l.ts) : `${clock(l.ts)} ${label(b)}`, nick: l.nick, text: stripFormatting(l.text) })),
+  );
+  return lines.sort((a, b) => a.ts - b.ts).slice(-MINI_SUMMARY_LINES);
+}
+
+async function writeMiniSummary(force) {
+  const source = desk('miniSource');
+  if (source === 'off' || !miniShown || miniSum.busy) {
+    return;
+  }
+  const key = miniView;
+  const span = key ? 'hour' : desk('miniSpan');
+  const fresh = miniSum.key === key && miniSum.source === source && Date.now() - miniSum.at < MINI_SUMMARY_EVERY_MS;
+  if (fresh && !force) {
+    return;
+  }
+  const open = key && state.buffers.get(key);
+  const spanLabel = t(MINI_SPANS[span]);
+  const label_ = open ? `${label(open)}, ${spanLabel.toLowerCase()}` : spanLabel;
+  const lines = miniSummaryLines(key, span);
+  if (!lines.length) {
+    miniSum = { text: '', label: label_, busy: false, error: '', at: Date.now(), key, source };
+    return;
+  }
+  if (source === 'openrouter' && !state.settings[AI_KEY_SETTING]) {
+    miniSum = { text: '', label: label_, busy: false, error: t('Add your OpenRouter key in Settings, AI.'), at: Date.now(), key, source };
+    return sendMini();
+  }
+  miniSum = { ...miniSum, label: label_, busy: true, key, source };
+  sendMini();
+  const nick = state.me[open?.net ?? state.networks[0]] || 'me';
+  const prompt =
+    `In at most 2 short sentences in ${summaryLanguage()}, tell ${nick} what these IRC messages talked about: ` +
+    'who said what, and anything still waiting for an answer. Plain text, no lists, no markdown, no message times.';
+  try {
+    const text = await invoke('mini_summary', {
+      source,
+      key: state.settings[AI_KEY_SETTING] || '',
+      model: desk('miniModel'),
+      address: desk('miniAddress'),
+      lines: lines.map(({ at, nick, text }) => ({ at, nick, text })),
+      prompt,
+    });
+    miniSum = { text, label: label_, busy: false, error: '', at: Date.now(), key, source };
+  } catch (e) {
+    miniSum = { text: '', label: label_, busy: false, error: String(e), at: Date.now(), key, source };
+  }
+  sendMini();
+}
+
+function markAllRead() {
+  for (const b of state.buffers.values()) {
+    if (b.key === state.current) {
+      markCurrentRead();
+    } else {
+      markRead(b);
+    }
+  }
+  renderHeader();
+}
+
+function onMiniAction(a) {
+  const b = a.key ? state.buffers.get(a.key) : null;
+  if (a.do === 'ready') {
+    miniShown = true;
+    return sendMini();
+  }
+  if (a.do === 'main') {
+    return invoke('show_main');
+  }
+  if (a.do === 'open' && b) {
+    invoke('show_main');
+    return a.id ? openLine({ net: b.net, buffer: b.name, id: a.id }) : select(b.key);
+  }
+  if (a.do === 'read' && b) {
+    if (b.key === state.current) {
+      markCurrentRead();
+    } else {
+      markRead(b);
+    }
+    return renderHeader();
+  }
+  if (a.do === 'view') {
+    miniView = b ? b.key : null;
+    return sendMini();
+  }
+  if (a.do === 'summary') {
+    return writeMiniSummary(true);
+  }
+  if (a.do === 'pin') {
+    return setDesk('miniOnTop', desk('miniOnTop') === 'on' ? 'off' : 'on');
+  }
+}
+
+function showMiniShown(on) {
+  miniShown = on;
+  $('open-mini').setAttribute('aria-pressed', String(on));
+  if (!on) {
+    miniView = null;
+  }
+}
+
+$('open-mini').addEventListener('click', () => {
+  el.switcher.close();
+  invoke('mini_toggle')
+    .then(showMiniShown)
+    .catch((e) => renderStatus(String(e)));
+});
+
+/** Settings › Window: switches and choices named by their data-desk key. */
+function renderDeskSettings() {
+  for (const input of el.settings.querySelectorAll('input[data-desk]')) {
+    if (input.type === 'checkbox') {
+      input.checked = desk(input.dataset.desk) === 'on';
+    } else {
+      input.value = desk(input.dataset.desk);
+    }
+  }
+  for (const group of el.settings.querySelectorAll('.segments[data-desk]')) {
+    for (const btn of group.querySelectorAll('button')) {
+      btn.setAttribute('aria-checked', String(btn.dataset.value === desk(group.dataset.desk)));
+    }
+  }
+  $('mini-local').hidden = desk('miniSource') !== 'local';
+  $('mini-close-row').hidden = desk('tray') !== 'on';
+}
+
+el.settings.addEventListener('change', (e) => {
+  const k = e.target.dataset?.desk;
+  if (!k) {
+    return;
+  }
+  setDesk(k, e.target.type === 'checkbox' ? (e.target.checked ? 'on' : 'off') : e.target.value.trim());
+  renderDeskSettings();
+  flashSaved();
+});
+el.settings.addEventListener('click', (e) => {
+  const btn = e.target.closest('.segments[data-desk] button');
+  if (!btn) {
+    return;
+  }
+  setDesk(btn.parentElement.dataset.desk, btn.dataset.value);
+  renderDeskSettings();
+  flashSaved();
+});
+
 function h(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) {
@@ -1539,6 +1852,7 @@ function renderHeader() {
     others.some((x) => x.mention),
   );
   document.title = total ? `${BRAND.name} (${total})` : BRAND.name;
+  sendMini();
 
   if (el.switcher.open) {
     renderList();
@@ -1908,6 +2222,7 @@ function renderSettings() {
   $('ai-key').value = state.settings[AI_KEY_SETTING] || '';
   $('ai-replies-toggle').checked = settingOn(AI_REPLIES_SETTING);
   renderSummarySettings();
+  renderDeskSettings();
   el.npFormat.value = state.settings[NP_FORMAT_SETTING] || '';
   const rows = state.networks.map((n) => {
     const row = h('div', 'conn');
@@ -6437,6 +6752,7 @@ function applyStatus(st) {
         .catch(() => {});
     }
   }
+  startDesk();
   state.networks = st.networks.map((n) => n.name);
   state.configPath = st.config_path;
   state.serverUploads = Boolean(st.uploads);
@@ -7587,7 +7903,13 @@ el.connectionForm.addEventListener('submit', async (e) => {
 });
 
 async function start() {
-  await listen('line', (e) => onLine(e.payload));
+  await listen('line', (e) => {
+    onLine(e.payload);
+    sendMini();
+  });
+  await listen('mini-action', (e) => onMiniAction(e.payload));
+  await listen('mini-shown', (e) => showMiniShown(e.payload));
+  await listen('mark-all-read', markAllRead);
   await listen('buffer', (e) => onBuffer(e.payload));
   await listen('me', (e) => {
     state.me[e.payload.net] = e.payload.nick;
