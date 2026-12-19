@@ -466,11 +466,21 @@
         <span>Show it when the main window closes to the tray</span>
         <input id="mini-close-toggle" class="switch" type="checkbox" role="switch" data-desk="miniOnClose">
       </label>
+      <label class="switch-row" for="mini-black-toggle">
+        <span>Black background</span>
+        <input id="mini-black-toggle" class="switch" type="checkbox" role="switch" data-desk="miniBlack">
+      </label>
       <span class="field-label">Lines per channel</span>
       <div class="segments" role="radiogroup" aria-label="Lines per channel" data-desk="miniLines">
         <button type="button" role="radio" data-value="1">1</button>
         <button type="button" role="radio" data-value="3">3</button>
         <button type="button" role="radio" data-value="5">5</button>
+        <button type="button" role="radio" data-value="10">10</button>
+      </div>
+      <span class="field-label">Times</span>
+      <div class="segments" role="radiogroup" aria-label="Times" data-desk="miniTime">
+        <button type="button" role="radio" data-value="clock">14:32:05</button>
+        <button type="button" role="radio" data-value="relative">Relative</button>
       </div>
     </section>
     <section data-tab="window">

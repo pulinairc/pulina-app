@@ -9,6 +9,9 @@ arch=(x86_64)
 url=${URL:?}
 license=(MIT)
 depends=(webkit2gtk-4.1 gtk3)
+optdepends=('gst-plugins-base: play videos inside the app'
+            'gst-plugins-good: play videos inside the app'
+            'libayatana-appindicator: tray icon')
 source=(app.deb)
 noextract=(app.deb)
 sha256sums=(SKIP)

@@ -4,15 +4,20 @@ import { startLang, t } from './i18n.js';
 
 const { emitTo, listen } = window.__TAURI__.event;
 const { invoke } = window.__TAURI__.core;
-const { getCurrentWindow } = window.__TAURI__.window;
-const { LogicalSize } = window.__TAURI__.dpi;
 
-const WIDTH = { list: 340, highlight: 300, pill: 220 };
-const MAX_HEIGHT = 560;
+// Nicks line up in one right-aligned column, as in irssi; longer ones are cut.
+const NICK_CHARS = 8;
+
 const ICONS = {
   pin: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 10.8V4h6v6.8l3 3.2H6z"/></svg>',
   close:
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  eye: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff:
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+  plus: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  minus:
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>',
   back: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
 };
 
@@ -21,7 +26,6 @@ const root = document.getElementById('mini');
 let st = null;
 let hlAt = 0;
 let hlSkipped = -1;
-let sized = '';
 
 const act = (a) => emitTo('main', 'mini-action', a).catch(() => {});
 
@@ -59,6 +63,11 @@ function avatar(c) {
     img.alt = '';
     return img;
   }
+  if (c.animal) {
+    const av = h('span', 'av animal', c.animal);
+    av.style.background = `linear-gradient(color-mix(in srgb, ${c.color} 45%, white), ${c.color})`;
+    return av;
+  }
   const av = h('span', 'av', c.private ? c.name.slice(0, 1).toUpperCase() : '#');
   if (c.color) {
     av.style.background = c.color;
@@ -68,13 +77,14 @@ function avatar(c) {
 }
 
 function count(c) {
-  return h('span', `cnt${c.mention ? ' me' : ''}`, String(c.count));
+  return c.count ? h('span', `cnt${c.mention ? ' me' : ''}`, String(c.count)) : h('span');
 }
 
 function line(key, l, cls = '') {
   const row = h('button', `l${l.me ? ' me' : ''}${cls ? ` ${cls}` : ''}`);
   row.type = 'button';
-  const nick = h('span', 'n', l.action ? `* ${l.nick}` : l.nick);
+  const name = l.action ? `* ${l.nick}` : l.nick;
+  const nick = h('span', 'n', name.length > NICK_CHARS ? `${name.slice(0, NICK_CHARS - 1)}…` : name);
   nick.style.color = l.color;
   row.append(h('span', 't', l.at), nick, h('span', 'x', l.text));
   row.addEventListener('click', (e) => {
@@ -113,8 +123,36 @@ function summary() {
 }
 
 function channelHead(c, onClick) {
-  const row = button('ch', '', onClick);
-  row.replaceChildren(avatar(c), h('span', 'name', c.name), h('span', 'grow'), count(c));
+  const row = h('div', 'ch');
+  const open = button('ch-open', c.name, onClick);
+  open.replaceChildren(avatar(c), h('span', 'name', c.name));
+  row.append(
+    open,
+    h('span', 'grow'),
+    count(c),
+    button('ib', t('Hide'), () => act({ do: 'hide', key: c.key }), ICONS.eye),
+    button('ib', c.folded ? t('Expand') : t('Collapse'), () => act({ do: 'fold', key: c.key }), c.folded ? ICONS.plus : ICONS.minus),
+  );
+  return row;
+}
+
+/** Hidden channels stay one click away: each chip shows its channel again. */
+function hiddenRow() {
+  if (!st.hidden.length) {
+    return null;
+  }
+  const row = h('div', 'hidden-row');
+  const label = h('span', 'hidden-label');
+  label.innerHTML = ICONS.eyeOff;
+  label.setAttribute('aria-label', t('Hidden'));
+  row.append(label);
+  for (const c of st.hidden) {
+    const chip = button(`chip${c.mention && c.count ? ' me' : ''}`, t('Show {name}', { name: c.name }), () =>
+      act({ do: 'hide', key: c.key }),
+    );
+    chip.textContent = c.count ? `${c.name} ${c.count}` : c.name;
+    row.append(chip);
+  }
   return row;
 }
 
@@ -125,11 +163,15 @@ function drawList() {
   for (const c of st.channels) {
     body.append(
       channelHead(c, () => act({ do: 'view', key: c.key })),
-      ...c.lines.map((l) => line(c.key, l)),
+      ...(c.folded ? [] : c.lines.map((l) => line(c.key, l))),
     );
   }
-  root.replaceChildren(...[head(h('span', 'title', t('{n} unread', { n: st.total })), extra), summary(), body].filter(Boolean));
-  return 'list';
+  const hidden = hiddenRow();
+  if (hidden) {
+    body.append(hidden);
+  }
+  const title = st.total ? t('{n} unread', { n: st.total }) : st.last ? t('All read · last {time}', { time: st.last }) : t('All read');
+  root.replaceChildren(...[head(h('span', 'title', title), extra), summary(), body].filter(Boolean));
 }
 
 function drawOpen() {
@@ -154,7 +196,6 @@ function drawOpen() {
   }
   root.replaceChildren(...[head(title, [], back), summary(), body].filter(Boolean));
   root.firstChild.insertBefore(avatar(o), title);
-  return 'list';
 }
 
 function drawHighlight() {
@@ -174,7 +215,6 @@ function drawHighlight() {
   );
   card.append(top, ...x.before.map((l) => line(x.key, l, 'ctx')), line(x.key, x.line, 'main'), acts);
   root.replaceChildren(card);
-  return 'highlight';
 }
 
 /** Past the last highlight the list shows, until another highlight arrives. */
@@ -191,42 +231,26 @@ function drawPill() {
   const pill = h('div', 'pill', st.last ? t('All read · last {time}', { time: st.last }) : t('All read'));
   pill.dataset.tauriDragRegion = '';
   root.replaceChildren(pill);
-  return 'pill';
 }
 
 function draw() {
   if (!st) {
     return;
   }
+  document.documentElement.classList.toggle('black', st.black);
   if (st.highlights.length !== hlSkipped) {
     hlSkipped = -1;
   }
-  let kind;
+  // The window keeps one size, since tiling compositors ignore resizes; the layout fills it.
   if (st.open) {
-    kind = drawOpen();
+    drawOpen();
   } else if (st.highlights.length && hlSkipped < 0) {
-    kind = drawHighlight();
-  } else if (st.channels.length) {
-    kind = drawList();
+    drawHighlight();
+  } else if (st.channels.length || st.hidden.length) {
+    drawList();
   } else {
-    kind = drawPill();
+    drawPill();
   }
-  fit(kind);
-}
-
-/** The window follows its content, as minitokens grows and shrinks. */
-function fit(kind) {
-  const width = WIDTH[kind];
-  root.style.width = `${width}px`;
-  const height = kind === 'pill' ? 40 : Math.min(MAX_HEIGHT, Math.ceil(root.scrollHeight));
-  const size = `${width}x${height}`;
-  if (size === sized) {
-    return;
-  }
-  sized = size;
-  getCurrentWindow()
-    .setSize(new LogicalSize(width, height))
-    .catch(() => {});
 }
 
 // A click on empty space brings the main window forward.

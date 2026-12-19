@@ -42,7 +42,7 @@ pub fn desk_prefs(app: AppHandle, prefs: Prefs) -> Result<(), String> {
         app.remove_tray_by_id(TRAY_ID);
         return Ok(());
     }
-    if app.tray_by_id(TRAY_ID).is_none() {
+    if app.tray_by_id(TRAY_ID).is_none() && tray_library() {
         build_tray(&app).map_err(|e| e.to_string())?;
     }
     if let Some(mini) = app.get_webview_window(MINI) {
@@ -139,6 +139,19 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     if let Some(mini) = app.get_webview_window(MINI) {
         let _ = mini.destroy();
     }
+}
+
+// Linux loads the tray library at run time and panics without it, so it stays optional.
+#[cfg(target_os = "linux")]
+fn tray_library() -> bool {
+    const DIRS: [&str; 4] = ["/usr/lib", "/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu"];
+    const NAMES: [&str; 2] = ["libayatana-appindicator3.so.1", "libappindicator3.so.1"];
+    DIRS.iter().any(|d| NAMES.iter().any(|n| std::path::Path::new(d).join(n).exists()))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn tray_library() -> bool {
+    true
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {

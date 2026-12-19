@@ -402,18 +402,26 @@ const DESK_DEFAULTS = {
   miniAtStart: 'off',
   miniOnTop: 'on',
   miniOnClose: 'on',
-  miniLines: '3',
+  miniLines: '5',
+  miniTime: 'clock',
+  miniBlack: 'on',
+  miniHidden: '[]',
+  miniFolded: '[]',
   miniSource: 'off',
   miniSpan: 'unread',
   miniAddress: '',
   miniModel: '',
 };
 const MINI_SEND_MS = 300;
+const MINI_RELATIVE_EVERY_MS = 30 * 1000;
 const MINI_OPEN_LINES = 8;
+const MINI_RECENT_CHANNELS = 6;
 const MINI_CONTEXT_LINES = 2;
 const MINI_SUMMARY_LINES = 400;
 const MINI_SUMMARY_EVERY_MS = 10 * 60 * 1000;
-const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const MINUTES_PER_HOUR = 60;
 const MINI_SPANS = { unread: 'Unread', hour: 'Last hour', '4h': 'Last 4 hours' };
 let deskStarted = false;
 let miniShown = false;
@@ -465,10 +473,22 @@ function startDesk() {
 
 const chatLines = (b) => b.lines.filter((l) => CHAT_KINDS.has(l.kind) && !isMuffled(l));
 
+/** Relative time short enough for the mini window's narrow column: 5 min, 2 h, yesterday. */
+function miniAgo(ts) {
+  if (!sameDay(ts, Date.now())) {
+    return dayLabel(ts);
+  }
+  const mins = Math.floor((Date.now() - ts) / MINUTE_MS);
+  if (mins < 1) {
+    return t('just now');
+  }
+  return mins < MINUTES_PER_HOUR ? `${mins} min` : `${Math.floor(mins / MINUTES_PER_HOUR)} h`;
+}
+
 function miniLine(l) {
   return {
     id: l.id,
-    at: clock(l.ts),
+    at: desk('miniTime') === 'relative' ? miniAgo(l.ts) : clock(l.ts),
     nick: l.nick,
     text: stripFormatting(l.text),
     me: !l.own && forMe(l),
@@ -477,17 +497,41 @@ function miniLine(l) {
   };
 }
 
+/** The same picture the sidebar shows: a photo, an animal for a person without one, or the channel's look. */
 function miniChannel(b) {
   const look = isPrivate(b) ? identity(b.name) : channelLook(b);
+  const photo = isPrivate(b) ? look.photo : shownPhoto(look.photo);
   return {
     key: b.key,
     name: label(b),
     private: isPrivate(b),
-    photo: look.photo ? shownPhoto(look.photo) : '',
+    photo: photo || '',
+    animal: isPrivate(b) && !photo ? shownAnimal(b.name) : '',
     color: look.color || '',
     count: attentionCount(b),
     mention: b.mention,
+    folded: miniKeys('miniFolded').has(b.key),
   };
+}
+
+function miniKeys(k) {
+  try {
+    return new Set(JSON.parse(desk(k)));
+  } catch {
+    return new Set();
+  }
+}
+
+/** Folding and hiding change only the mini window, so the summary is not written again. */
+function toggleMiniKey(k, key) {
+  const keys = miniKeys(k);
+  keys.has(key) ? keys.delete(key) : keys.add(key);
+  try {
+    localStorage.setItem(`lobby.${k}`, JSON.stringify([...keys]));
+  } catch {
+    /* stays as it was */
+  }
+  sendMini();
 }
 
 function miniHighlights(chans) {
@@ -504,8 +548,21 @@ function miniHighlights(chans) {
   return out;
 }
 
+/** Unread channels first, then the latest talk elsewhere, so the window is never empty. */
+function miniChannels() {
+  const hidden = miniKeys('miniHidden');
+  const bufs = [...state.buffers.values()].filter((b) => !hidden.has(b.key));
+  const unread = bufs.filter(wantsAttention).sort((a, b) => attentionCount(b) - attentionCount(a));
+  const lastTs = (b) => chatLines(b).at(-1)?.ts || 0;
+  const recent = bufs
+    .filter((b) => !wantsAttention(b) && !isHidden(b) && lastTs(b))
+    .sort((a, b) => lastTs(b) - lastTs(a))
+    .slice(0, Math.max(0, MINI_RECENT_CHANNELS - unread.length));
+  return { unread, shown: [...unread, ...recent] };
+}
+
 function miniState() {
-  const chans = [...state.buffers.values()].filter(wantsAttention).sort((a, b) => attentionCount(b) - attentionCount(a));
+  const { unread: chans, shown } = miniChannels();
   const n = Number(desk('miniLines'));
   const open = miniView && state.buffers.get(miniView);
   const last = Math.max(0, ...[...state.buffers.values()].map((b) => b.lines.at(-1)?.ts || 0));
@@ -513,7 +570,7 @@ function miniState() {
     total: chans.reduce((sum, b) => sum + attentionCount(b), 0),
     onTop: desk('miniOnTop') === 'on',
     last: last ? clock(last) : '',
-    channels: chans.map((b) => ({ ...miniChannel(b), lines: chatLines(b).slice(-n).map(miniLine) })),
+    channels: shown.map((b) => ({ ...miniChannel(b), lines: chatLines(b).slice(-n).map(miniLine) })),
     highlights: miniHighlights(chans),
     open: open
       ? {
@@ -526,8 +583,20 @@ function miniState() {
         }
       : null,
     summary: desk('miniSource') === 'off' ? null : miniSum,
+    black: desk('miniBlack') === 'on',
+    hidden: [...miniKeys('miniHidden')]
+      .map((k) => state.buffers.get(k))
+      .filter(Boolean)
+      .map(miniChannel),
   };
 }
+
+// Relative times age while the window is open.
+setInterval(() => {
+  if (miniShown && desk('miniTime') === 'relative') {
+    sendMini();
+  }
+}, MINI_RELATIVE_EVERY_MS);
 
 function sendMini() {
   trayAlert();
@@ -572,15 +641,20 @@ async function writeMiniSummary(force) {
     return;
   }
   const key = miniView;
-  const span = key ? 'hour' : desk('miniSpan');
+  let span = key ? 'hour' : desk('miniSpan');
   const fresh = miniSum.key === key && miniSum.source === source && Date.now() - miniSum.at < MINI_SUMMARY_EVERY_MS;
   if (fresh && !force) {
     return;
   }
   const open = key && state.buffers.get(key);
+  let lines = miniSummaryLines(key, span);
+  // With everything read the summary covers the last hour instead of nothing.
+  if (!lines.length && span === 'unread') {
+    span = 'hour';
+    lines = miniSummaryLines(key, span);
+  }
   const spanLabel = t(MINI_SPANS[span]);
   const label_ = open ? `${label(open)}, ${spanLabel.toLowerCase()}` : spanLabel;
-  const lines = miniSummaryLines(key, span);
   if (!lines.length) {
     miniSum = { text: '', label: label_, busy: false, error: '', at: Date.now(), key, source };
     return;
@@ -652,6 +726,12 @@ function onMiniAction(a) {
   }
   if (a.do === 'pin') {
     return setDesk('miniOnTop', desk('miniOnTop') === 'on' ? 'off' : 'on');
+  }
+  if (a.do === 'fold' && a.key) {
+    return toggleMiniKey('miniFolded', a.key);
+  }
+  if (a.do === 'hide' && a.key) {
+    return toggleMiniKey('miniHidden', a.key);
   }
 }
 
@@ -5368,10 +5448,15 @@ function getPreview(url) {
   return previews.get(url);
 }
 
+// Without the system's media plugins a player crashes the whole page, so players become links.
+const mediaPlays = invoke('media_plays').catch(() => true);
+let mediaWorks = true;
+mediaPlays.then((ok) => (mediaWorks = ok));
+
 async function attachPreview(url, rowNode) {
   const yt = youtube(url);
+  const plays = await mediaPlays;
   if (yt) {
-    await null; // the row is appended right after it is built
     return place(youtubeCard(url, yt), rowNode);
   }
   const p = await getPreview(url);
@@ -5382,7 +5467,7 @@ async function attachPreview(url, rowNode) {
   if (p.kind === 'page' && !p.image && !p.description) {
     return;
   }
-  const cards = { image: imageCard, video: videoCard, audio: audioCard, page: pageCard };
+  const cards = plays ? { image: imageCard, video: videoCard, audio: audioCard, page: pageCard } : { image: imageCard, page: pageCard };
   place((cards[p.kind] ?? pageCard)(p), rowNode);
 }
 
@@ -5461,7 +5546,7 @@ function youtubeCard(url, { id, portrait }) {
 
   // The muted loop runs behind the still, which fades out once the loop really plays.
   box.visible = (on) => {
-    if (failed || box.classList.contains('playing')) {
+    if (failed || !mediaWorks || box.classList.contains('playing')) {
       return;
     }
     if (on && !preview) {
@@ -5494,9 +5579,9 @@ function youtubeCard(url, { id, portrait }) {
     box.dataset.tip = t('Open on YouTube');
   };
 
-  box.dataset.tip = t('Play with sound');
+  box.dataset.tip = t(mediaWorks ? 'Play with sound' : 'Open on YouTube');
   box.addEventListener('click', () => {
-    if (failed) {
+    if (failed || !mediaWorks) {
       return openUrl(url);
     }
     if (box.classList.contains('playing')) {
@@ -9897,7 +9982,7 @@ function shelfTile(l, url, kind) {
     tile.append(image(`https://i.ytimg.com/vi/${yt.id}/mqdefault.jpg`));
   } else if (kind === 'image') {
     tile.append(image(directLink(url)));
-  } else {
+  } else if (mediaWorks) {
     const v = h('video');
     v.muted = true;
     v.preload = 'metadata';
