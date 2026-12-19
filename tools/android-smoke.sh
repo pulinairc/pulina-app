@@ -27,5 +27,7 @@ fi
 adb shell input tap "$x" "$y"
 sleep 4
 adb exec-out screencap -p > android-keyboard.png
-adb logcat -d | grep -iE -A20 "panic|FATAL" && exit 1
+# Only this app's crashes count: the emulator's own system UI crashes now and then.
+adb logcat -d -b crash | grep -A20 "Process: $package" && exit 1
+adb logcat -d | grep -iE -A20 "panic" && exit 1
 echo "$package is running"
