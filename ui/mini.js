@@ -5,8 +5,8 @@ import { startLang, t } from './i18n.js';
 const { emitTo, listen } = window.__TAURI__.event;
 const { invoke } = window.__TAURI__.core;
 
-// Nicks line up in one right-aligned column, as in irssi; longer ones are cut.
-const NICK_CHARS = 8;
+// Nicks line up in one right-aligned column, as in irssi, as wide as the longest shown up to this.
+const NICK_MAX_PX = 96;
 
 const ICONS = {
   pin: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 10.8V4h6v6.8l3 3.2H6z"/></svg>',
@@ -18,6 +18,8 @@ const ICONS = {
   plus: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   minus:
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>',
+  check:
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   back: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
 };
 
@@ -81,17 +83,36 @@ function count(c) {
 }
 
 function line(key, l, cls = '') {
-  const row = h('button', `l${l.me ? ' me' : ''}${cls ? ` ${cls}` : ''}`);
-  row.type = 'button';
-  const name = l.action ? `* ${l.nick}` : l.nick;
-  const nick = h('span', 'n', name.length > NICK_CHARS ? `${name.slice(0, NICK_CHARS - 1)}…` : name);
+  const row = h('div', `l${l.me ? ' me' : ''}${cls ? ` ${cls}` : ''}`);
+  row.tabIndex = 0;
+  row.setAttribute('role', 'button');
+  const time = h('span', 't');
+  time.append(h('span', '', l.at));
+  const nick = h('span', 'n');
+  nick.append(h('span', '', l.action ? `* ${l.nick}` : l.nick));
   nick.style.color = l.color;
-  row.append(h('span', 't', l.at), nick, h('span', 'x', l.text));
-  row.addEventListener('click', (e) => {
+  row.append(time, nick, h('span', 'x', l.text));
+  if (l.me) {
+    row.append(button('done', t('Mark done'), () => act({ do: 'done', id: l.id }), ICONS.check));
+  }
+  const open = (e) => {
     e.stopPropagation();
     act({ do: 'open', key, id: l.id });
-  });
+  };
+  row.addEventListener('click', open);
+  row.addEventListener('keydown', (e) => e.key === 'Enter' && open(e));
   return row;
+}
+
+/** Time and nick columns as wide as their widest entry, so the gap between them stays small. */
+function alignColumns() {
+  const widest = (sel) => Math.max(0, ...[...root.querySelectorAll(sel)].map((n) => Math.ceil(n.getBoundingClientRect().width)));
+  const nickW = Math.min(NICK_MAX_PX, widest('.l .n > span'));
+  root.style.setProperty('--time-w', `${widest('.l .t > span')}px`);
+  root.style.setProperty('--nick-w', `${nickW}px`);
+  for (const n of root.querySelectorAll('.l .n')) {
+    n.classList.toggle('cut', n.firstChild.getBoundingClientRect().width > nickW);
+  }
 }
 
 function head(title, extra, lead) {
@@ -238,7 +259,6 @@ function draw() {
     return;
   }
   document.documentElement.classList.toggle('black', st.black);
-  document.documentElement.classList.toggle('rel', st.relative);
   if (st.highlights.length !== hlSkipped) {
     hlSkipped = -1;
   }
@@ -252,6 +272,7 @@ function draw() {
   } else {
     drawPill();
   }
+  alignColumns();
 }
 
 // A click on empty space brings the main window forward.

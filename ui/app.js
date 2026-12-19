@@ -403,7 +403,7 @@ const DESK_DEFAULTS = {
   miniOnTop: 'on',
   miniOnClose: 'on',
   miniLines: '5',
-  miniTime: 'clock',
+  miniTime: 'relative',
   miniBlack: 'on',
   miniHidden: '[]',
   miniFolded: '[]',
@@ -473,6 +473,14 @@ function startDesk() {
 
 const chatLines = (b) => b.lines.filter((l) => CHAT_KINDS.has(l.kind) && !isMuffled(l));
 
+function miniLast(ts) {
+  if (desk('miniTime') !== 'relative') {
+    return clock(ts);
+  }
+  const at = miniAgo(ts);
+  return /\d/.test(at) && sameDay(ts, Date.now()) ? t('{time} ago', { time: at }) : at;
+}
+
 /** Relative time short enough for the mini window's narrow column: 5 min, 2 h, yesterday. */
 function miniAgo(ts) {
   if (!sameDay(ts, Date.now())) {
@@ -485,13 +493,22 @@ function miniAgo(ts) {
   return mins < MINUTES_PER_HOUR ? `${mins} min` : `${Math.floor(mins / MINUTES_PER_HOUR)} h`;
 }
 
+/** A highlight still waiting: not read in its chat and not checked off in the highlights. */
+function pendingHighlight(l) {
+  const b = state.buffers.get(key(l.net, l.buffer));
+  const m = highlightMarks();
+  return isHighlight(l) && l.id > (readMap[b?.key] ?? Infinity) && l.id > m.upTo && !m.done.has(l.id);
+}
+
+const miniTimeOf = (ts) => (desk('miniTime') === 'relative' ? miniAgo(ts) : clock(ts));
+
 function miniLine(l) {
   return {
     id: l.id,
-    at: desk('miniTime') === 'relative' ? miniAgo(l.ts) : clock(l.ts),
+    at: miniTimeOf(l.ts),
     nick: l.nick,
     text: stripFormatting(l.text),
-    me: !l.own && forMe(l),
+    me: pendingHighlight(l),
     color: identity(l.nick).color,
     action: l.kind === 'action',
   };
@@ -540,7 +557,7 @@ function miniHighlights(chans) {
     const seen = readMap[b.key] ?? Infinity;
     const lines = chatLines(b);
     lines.forEach((l, i) => {
-      if (l.id > seen && !l.own && forMe(l)) {
+      if (l.id > seen && pendingHighlight(l)) {
         out.push({ ...miniChannel(b), line: miniLine(l), before: lines.slice(Math.max(0, i - MINI_CONTEXT_LINES), i).map(miniLine) });
       }
     });
@@ -569,7 +586,7 @@ function miniState() {
   return {
     total: chans.reduce((sum, b) => sum + attentionCount(b), 0),
     onTop: desk('miniOnTop') === 'on',
-    last: last ? clock(last) : '',
+    last: last ? miniLast(last) : '',
     channels: shown.map((b) => ({ ...miniChannel(b), lines: chatLines(b).slice(-n).map(miniLine) })),
     highlights: miniHighlights(chans),
     open: open
@@ -584,7 +601,6 @@ function miniState() {
       : null,
     summary: desk('miniSource') === 'off' ? null : miniSum,
     black: desk('miniBlack') === 'on',
-    relative: desk('miniTime') === 'relative',
     hidden: [...miniKeys('miniHidden')]
       .map((k) => state.buffers.get(k))
       .filter(Boolean)
@@ -727,6 +743,10 @@ function onMiniAction(a) {
   }
   if (a.do === 'pin') {
     return setDesk('miniOnTop', desk('miniOnTop') === 'on' ? 'off' : 'on');
+  }
+  if (a.do === 'done' && a.id) {
+    markDone(a.id);
+    return sendMini();
   }
   if (a.do === 'fold' && a.key) {
     return toggleMiniKey('miniFolded', a.key);

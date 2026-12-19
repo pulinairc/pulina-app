@@ -1,3 +1,10 @@
+### 1.32.0: 2026-12-19
+
+* Add checking off highlights in the mini window
+* Change mini window times to relative by default
+* Fix mini window nick column width
+* Fix read private messages shown as highlights
+
 ### 1.31.1: 2026-12-19
 
 * Change mini window spacing and badges
