@@ -155,7 +155,19 @@ button {
 }
 
 .ch .ib {
+  width: 22px;
+  height: 22px;
   opacity: 0.55;
+}
+
+/* Buttons side by side sit close; the gap is for the text around them. */
+.ib + .ib {
+  margin-left: -6px;
+}
+
+/* Relative times such as Yesterday need a wider column than 14:32:05. */
+:root.rel .l {
+  grid-template-columns: 9ch 6em minmax(0, 1fr);
 }
 
 .ch .ib:hover,
@@ -164,7 +176,9 @@ button {
 }
 
 .av.animal {
-  font-size: 13px;
+  font-size: 11px;
+  line-height: 1;
+  overflow: hidden;
 }
 
 .hidden-row {
@@ -204,10 +218,14 @@ button {
 }
 
 .cnt {
-  font-size: 11px;
-  font-weight: 700;
-  border-radius: 9px;
-  padding: 1px 6px;
+  min-width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 500;
+  border-radius: 999px;
+  padding: 0 4px;
   background: var(--line-strong);
   color: var(--strong);
 }
@@ -219,8 +237,8 @@ button {
 
 .l {
   display: grid;
-  grid-template-columns: 9ch 6.6em minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: 8ch 6em minmax(0, 1fr);
+  gap: 6px;
   align-items: start;
   width: 100%;
   padding: 2px 12px;
@@ -295,8 +313,8 @@ button {
 
 .chip {
   font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 7px;
+  padding: 3px 10px;
+  border-radius: 999px;
   background: var(--raised);
   border: 1px solid var(--line);
 }

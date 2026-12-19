@@ -16,6 +16,7 @@ const SUMMARY_MODEL: &str = "google/gemini-3.8-flash";
 const SUMMARY_TIMEOUT: Duration = Duration::from_secs(90);
 // Room for the link markup; the app cuts the text itself at 500 shown characters.
 const SUMMARY_TOKENS: u32 = 8000;
+#[cfg(desktop)]
 const BRIEF_TOKENS: u32 = 600;
 // Added after the user's own prompt, which can be edited, so an edit never breaks the links.
 const SUMMARY_FORMAT: &str = "Answer with one JSON object and nothing else, in this shape: \
@@ -108,6 +109,7 @@ pub async fn summary(key: &str, model: &str, lines: &[SummaryLine], prompt: &str
 }
 
 /// A few sentences for the mini window, from text that already holds the prompt and the lines.
+#[cfg(desktop)]
 pub async fn brief(key: &str, model: &str, text: &str) -> Result<String, String> {
     let model = model.trim();
     let body = json!({

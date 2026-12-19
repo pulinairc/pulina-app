@@ -1,3 +1,8 @@
+### 1.31.1: 2026-12-19
+
+* Change mini window spacing and badges
+* Fix iPhone build check
+
 ### 1.31.0: 2026-12-19
 
 * Fix crash when media plugins are missing

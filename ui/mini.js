@@ -238,6 +238,7 @@ function draw() {
     return;
   }
   document.documentElement.classList.toggle('black', st.black);
+  document.documentElement.classList.toggle('rel', st.relative);
   if (st.highlights.length !== hlSkipped) {
     hlSkipped = -1;
   }
