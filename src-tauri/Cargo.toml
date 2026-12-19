@@ -21,7 +21,7 @@ toml.workspace = true
 dirs.workspace = true
 futures-util.workspace = true
 tokio-tungstenite = { workspace = true, features = ["rustls-tls-native-roots"] }
-tauri = { version = "2.12.5", features = ["image-png", "tray-icon"] }
+tauri = { version = "2.12.5", features = ["image-png", "macos-private-api", "tray-icon"] }
 tauri-plugin-opener = "2.7.2"
 tauri-plugin-notification = "2.8.0"
 reqwest.workspace = true
