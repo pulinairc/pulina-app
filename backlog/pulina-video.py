@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Uploads to up.pulina.fi pass through here on their way to R2 (uploads-worker/).
 
-iPhones record HEVC, often in HDR, which Chrome, Firefox and Windows cannot play. Such videos
-become H.264 first; everything else goes through untouched. nginx adds the upload key and keeps
+iPhones record HEVC, often in HDR, which Chrome, Firefox and Windows cannot play, and Safari
+refuses VP9 or AV1 in an MP4. Any MP4 or MOV video that is not H.264 becomes H.264 first;
+everything else goes through untouched. nginx adds the upload key and keeps
 the size and rate limits, and this listens on localhost only.
 """
 import http.server
@@ -20,7 +21,7 @@ WORKER = 'https://pulina-uploads.digitoimisto-dude.workers.dev/upload'
 # 100 MB, the most Cloudflare takes in one request.
 MAX_BYTES = 100 * 1000 * 1000
 VIDEO_TYPES = ('video/mp4', 'video/quicktime')
-CONVERT_CODECS = ('hevc',)
+PLAYABLE_CODECS = ('h264',)
 HDR_TRANSFERS = ('arib-std-b67', 'smpte2084')
 FORWARD = ('content-type', 'content-disposition', 'x-upload-key')
 # HDR to SDR: linear light, BT.709 primaries, Hable tone mapping, back to 8-bit video range.
@@ -63,7 +64,7 @@ def playable(body, ctype):
         src.write_bytes(body)
         try:
             stream = video_stream(src)
-            if not stream or stream.get('codec_name') not in CONVERT_CODECS:
+            if not stream or stream.get('codec_name') in PLAYABLE_CODECS:
                 return body, ctype
             with one_at_a_time:
                 to_h264(src, dst, stream.get('color_transfer'))
