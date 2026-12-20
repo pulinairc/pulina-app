@@ -93,9 +93,10 @@ pub fn mini_open(app: AppHandle) -> Result<(), String> {
 }
 
 fn open_mini(app: &AppHandle) -> tauri::Result<()> {
+    let (width, height) = crate::geometry::mini_size(app).unwrap_or((MINI_SIZE.0 + 2.0 * MINI_PAD, MINI_SIZE.1 + 2.0 * MINI_PAD));
     let mini = WebviewWindowBuilder::new(app, MINI, WebviewUrl::App("mini.html".into()))
         .title(crate::mini_fit::MINI_TITLE)
-        .inner_size(MINI_SIZE.0 + 2.0 * MINI_PAD, MINI_SIZE.1 + 2.0 * MINI_PAD)
+        .inner_size(width, height)
         .decorations(false)
         .resizable(true)
         .skip_taskbar(true)
@@ -115,8 +116,8 @@ fn open_mini(app: &AppHandle) -> tauri::Result<()> {
     if let Ok(Some(monitor)) = mini.current_monitor() {
         let scale = monitor.scale_factor();
         let area = monitor.work_area();
-        let x = area.position.x as f64 / scale + area.size.width as f64 / scale - MINI_SIZE.0 - 2.0 * MINI_PAD - MINI_MARGIN;
-        let y = area.position.y as f64 / scale + area.size.height as f64 / scale - MINI_SIZE.1 - 2.0 * MINI_PAD - MINI_MARGIN;
+        let x = area.position.x as f64 / scale + area.size.width as f64 / scale - width - MINI_MARGIN;
+        let y = area.position.y as f64 / scale + area.size.height as f64 / scale - height - MINI_MARGIN;
         let _ = mini.set_position(tauri::LogicalPosition::new(x, y));
     }
     set_mini_check(app, true);

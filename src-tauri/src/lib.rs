@@ -7,6 +7,8 @@ mod cursor;
 #[cfg(desktop)]
 mod desk;
 mod embed;
+#[cfg(desktop)]
+mod geometry;
 #[cfg(target_os = "ios")]
 mod ios_volume;
 mod lastfm;
@@ -897,14 +899,11 @@ pub fn run() {
                 quit(app);
             }
         })
-        .plugin({
-            use tauri_plugin_window_state::StateFlags;
-            tauri_plugin_window_state::Builder::default()
-                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
-                .with_denylist(&["mini"])
-                .build()
+        .plugin(geometry::plugin())
+        .on_window_event(|window, event| {
+            geometry::on_window_event(window, event);
+            desk::on_window_event(window, event);
         })
-        .on_window_event(desk::on_window_event)
         .plugin(tauri_plugin_updater::Builder::new().build());
     builder
         .setup(|app| {
