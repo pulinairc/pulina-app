@@ -201,14 +201,17 @@ function channelHead(c, onClick) {
   return row;
 }
 
-/** One mark read tick at the bottom right, there only while something is unread. */
-function foot(unread, key) {
-  if (!unread) {
+/** The last row: chips on the left, the mark read tick at the right while something is unread. */
+function foot(unread, key, chips) {
+  if (!unread && !chips) {
     return null;
   }
   const bar = h('div', 'foot');
   bar.dataset.tauriDragRegion = '';
-  bar.append(button('ib', t('Mark read'), () => act({ do: 'read', key }), ICONS.checks));
+  bar.append(chips || h('span', 'grow'));
+  if (unread) {
+    bar.append(button('ib', t('Mark read'), () => act({ do: 'read', key }), ICONS.checks));
+  }
   return bar;
 }
 
@@ -239,12 +242,8 @@ function drawList() {
       ...(c.folded ? [] : c.lines.slice(-(st.perChannel + extraLines)).map((l) => line(c.key, l))),
     );
   }
-  const hidden = hiddenRow();
-  if (hidden) {
-    body.append(hidden);
-  }
   const title = st.total ? t('{n} unread', { n: st.total }) : st.last ? t('All read · last {time}', { time: st.last }) : t('All read');
-  root.replaceChildren(...[head(h('span', 'title', title), extra), summary(), body, foot(st.total, null)].filter(Boolean));
+  root.replaceChildren(...[head(h('span', 'title', title), extra), summary(), body, foot(st.total, null, hiddenRow())].filter(Boolean));
   alignColumns();
 }
 
@@ -261,14 +260,14 @@ function drawOpen() {
     }
     body.append(line(o.key, l));
   }
+  let chips = null;
   if (o.others.length) {
-    const chips = h('div', 'chips');
+    chips = h('div', 'chips');
     for (const c of o.others) {
       chips.append(button(`chip${c.mention ? ' me' : ''}`, `${c.name} ${c.count}`, () => act({ do: 'view', key: c.key })));
     }
-    body.append(chips);
   }
-  root.replaceChildren(...[head(title, [], back), summary(), body, foot(o.count, o.key)].filter(Boolean));
+  root.replaceChildren(...[head(title, [], back), summary(), body, foot(o.count, o.key, chips)].filter(Boolean));
   root.firstChild.insertBefore(avatar(o), title);
 }
 

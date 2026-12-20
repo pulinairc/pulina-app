@@ -251,8 +251,24 @@ button {
 
 .foot {
   display: flex;
-  justify-content: flex-end;
-  padding: 0 6px 6px;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 2px 6px 6px 0;
+}
+
+.body:has(+ .foot) {
+  padding-bottom: 0;
+}
+
+.foot .grow {
+  flex: 1;
+}
+
+.foot .chips,
+.foot .hidden-row {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 0;
 }
 
 .foot .ib {
@@ -371,10 +387,10 @@ button {
 /* Checking a highlight off: the mark covers the line's end on hover, so nothing moves. */
 .done {
   position: absolute;
-  top: 1px;
+  top: 0;
   right: 8px;
   width: 22px;
-  height: 22px;
+  height: 18px;
   display: grid;
   place-items: center;
   border-radius: 7px;
