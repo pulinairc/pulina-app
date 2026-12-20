@@ -1,3 +1,7 @@
+### 1.34.2: 2026-12-20
+
+* Change mini mark read tick to bottom right
+
 ### 1.34.1: 2026-12-20
 
 * Fix link cards inside bot command cards

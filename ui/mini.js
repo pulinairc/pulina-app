@@ -40,6 +40,7 @@ let hlSkipped = -1;
 // Lines per channel beyond the setting, while the window has room for more talk.
 let extraLines = 0;
 let fitted = '';
+let fittedShape = '';
 // The list stays at its newest lines until scrolled up.
 let stuck = true;
 let scrolledTo = 0;
@@ -194,11 +195,21 @@ function channelHead(c, onClick) {
     open,
     h('span', 'grow'),
     count(c),
-    button('ib', t('Mark read'), () => act({ do: 'read', key: c.key }), ICONS.checks),
     button('ib', t('Hide'), () => act({ do: 'hide', key: c.key }), ICONS.eye),
     button('ib', c.folded ? t('Expand') : t('Collapse'), () => act({ do: 'fold', key: c.key }), c.folded ? ICONS.plus : ICONS.minus),
   );
   return row;
+}
+
+/** One mark read tick at the bottom right, there only while something is unread. */
+function foot(unread, key) {
+  if (!unread) {
+    return null;
+  }
+  const bar = h('div', 'foot');
+  bar.dataset.tauriDragRegion = '';
+  bar.append(button('ib', t('Mark read'), () => act({ do: 'read', key }), ICONS.checks));
+  return bar;
 }
 
 /** Hidden channels stay one click away: each chip shows its channel again. */
@@ -233,7 +244,7 @@ function drawList() {
     body.append(hidden);
   }
   const title = st.total ? t('{n} unread', { n: st.total }) : st.last ? t('All read · last {time}', { time: st.last }) : t('All read');
-  root.replaceChildren(...[head(h('span', 'title', title), extra), summary(), body].filter(Boolean));
+  root.replaceChildren(...[head(h('span', 'title', title), extra), summary(), body, foot(st.total, null)].filter(Boolean));
   alignColumns();
 }
 
@@ -257,7 +268,7 @@ function drawOpen() {
     }
     body.append(chips);
   }
-  root.replaceChildren(...[head(title, [], back), summary(), body].filter(Boolean));
+  root.replaceChildren(...[head(title, [], back), summary(), body, foot(o.count, o.key)].filter(Boolean));
   root.firstChild.insertBefore(avatar(o), title);
 }
 
@@ -375,6 +386,20 @@ function keepScroll() {
   }
 }
 
+/** What changes the window's height on purpose: the view, its sections and the summary, not new lines. */
+function layout() {
+  return JSON.stringify([
+    root.className,
+    [...root.children].map((c) => c.className),
+    st.open?.key,
+    st.channels.map((c) => c.key + c.folded),
+    st.hidden.length,
+    st.summary?.text,
+    st.summary?.busy,
+    hlAt,
+  ]);
+}
+
 /** The window takes the height the content needs, so it never shows empty space. */
 function fitWindow() {
   const scroller = root.querySelector('.body, .hl');
@@ -386,6 +411,12 @@ function fitWindow() {
   if (size === fitted) {
     return;
   }
+  // New talk in the same layout scrolls inside the window, so the tick does not move under the pointer.
+  const shape = layout();
+  if (shape === fittedShape && height > window.innerHeight) {
+    return;
+  }
+  fittedShape = shape;
   fitted = size;
   invoke('mini_fit', { width, height }).catch(() => {});
 }
