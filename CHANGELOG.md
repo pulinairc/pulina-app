@@ -1,3 +1,7 @@
+### 1.34.3: 2026-12-20
+
+* Fix empty space under mini window lines
+
 ### 1.34.2: 2026-12-20
 
 * Change mini mark read tick to bottom right
