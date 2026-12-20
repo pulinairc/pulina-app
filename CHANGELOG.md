@@ -1,3 +1,8 @@
+### 1.34.4: 2026-12-20
+
+* Fix window size not remembered on Linux
+* Add remembering the mini window size
+
 ### 1.34.3: 2026-12-20
 
 * Fix empty space under mini window lines
