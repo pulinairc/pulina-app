@@ -757,12 +757,9 @@ function onMiniAction(a) {
     invoke('show_main');
     return a.id ? openLine({ net: b.net, buffer: b.name, id: a.id }) : select(b.key);
   }
-  if (a.do === 'read' && b) {
-    doneInBuffer(b);
-    if (b.key === state.current) {
-      markCurrentRead();
-    } else {
-      markRead(b);
+  if (a.do === 'read') {
+    for (const c of b ? [b] : miniChannels().unread) {
+      miniRead(c);
     }
     return renderHeader();
   }
@@ -785,6 +782,15 @@ function onMiniAction(a) {
   }
   if (a.do === 'hide' && a.key) {
     return toggleMiniKey('miniHidden', a.key);
+  }
+}
+
+function miniRead(b) {
+  doneInBuffer(b);
+  if (b.key === state.current) {
+    markCurrentRead();
+  } else {
+    markRead(b);
   }
 }
 
