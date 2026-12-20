@@ -400,6 +400,7 @@ const DESK_DEFAULTS = {
   tray: 'on',
   closeToTray: 'on',
   miniAtStart: 'off',
+  miniOpen: 'off',
   miniOnTop: 'on',
   miniOnClose: 'on',
   miniLines: '5',
@@ -469,7 +470,7 @@ function startDesk() {
   $('open-mini').hidden = false;
   $('window-tab').hidden = false;
   sendDeskPrefs();
-  if (desk('miniAtStart') === 'on') {
+  if (desk('miniAtStart') === 'on' || desk('miniOpen') === 'on') {
     invoke('mini_open').catch(() => {});
   }
 }
@@ -5542,6 +5543,13 @@ function place(card, rowNode) {
   }
   // The chat's resize watcher keeps the newest message in view while the card and its picture load;
   // a pull to the bottom decided here would undo a jump made in between, such as to a highlight.
+  // A bot's answer keeps its text in the command card; the card stands below it, in answer order.
+  const command = rowNode.closest('.command');
+  if (command) {
+    (command.lastPreview ?? command).after(card);
+    command.lastPreview = card;
+    return;
+  }
   if (rowNode.dataset.onlyLink === 'true') {
     rowNode.replaceWith(card);
   } else {
@@ -8060,6 +8068,13 @@ async function start() {
   await listen('mini-action', (e) => onMiniAction(e.payload));
   await listen('upload-progress', (e) => showUploadProgress(e.payload));
   await listen('mini-shown', (e) => showMiniShown(e.payload));
+  await listen('mini-wanted', (e) => {
+    try {
+      localStorage.setItem('lobby.miniOpen', e.payload ? 'on' : 'off');
+    } catch {
+      /* it opens per the setting only */
+    }
+  });
   await listen('mark-all-read', markAllRead);
   await listen('buffer', (e) => onBuffer(e.payload));
   await listen('me', (e) => {

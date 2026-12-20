@@ -77,6 +77,7 @@ pub fn mini_toggle(app: AppHandle) -> Result<bool, String> {
     if let Some(mini) = app.get_webview_window(MINI) {
         mini.close().map_err(|e| e.to_string())?;
         set_mini_check(&app, false);
+        let _ = app.emit("mini-wanted", false);
         return Ok(false);
     }
     open_mini(&app).map_err(|e| e.to_string())?;
@@ -119,6 +120,8 @@ fn open_mini(app: &AppHandle) -> tauri::Result<()> {
         let _ = mini.set_position(tauri::LogicalPosition::new(x, y));
     }
     set_mini_check(app, true);
+    // Only these two say what the person wants; a quit also destroys the window.
+    let _ = app.emit("mini-wanted", true);
     Ok(())
 }
 

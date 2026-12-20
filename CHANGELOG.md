@@ -1,3 +1,8 @@
+### 1.34.1: 2026-12-20
+
+* Fix link cards inside bot command cards
+* Reopen the mini window if it was open
+
 ### 1.34.0: 2026-12-19
 
 * Add a real progress bar to uploads
