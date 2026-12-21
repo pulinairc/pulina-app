@@ -7,3 +7,9 @@ try {
 } catch {
   // No storage: no lamp.
 }
+
+// WebKitGTK 2.54 deadlocks its page process when a backdrop-filter layer appears mid-frame,
+// freezing the chat for good. Linux draws glass without the blur.
+if (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) {
+  document.documentElement.classList.add('gtk');
+}

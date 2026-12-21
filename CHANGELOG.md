@@ -1,3 +1,7 @@
+### 1.34.5: 2026-12-21
+
+* Fix chat freezing for good on Linux
+
 ### 1.34.4: 2026-12-20
 
 * Fix window size not remembered on Linux

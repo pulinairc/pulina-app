@@ -3487,6 +3487,14 @@ body.docked #update-bar {
   animation: sheet-fade 500ms ease both;
   transition: opacity 300ms ease 120ms;
 }
+.gtk .glass {
+  background: color-mix(in srgb, var(--raised) 96%, transparent);
+}
+.gtk .glass,
+.gtk .sheet-dim {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .sheet-lift,
 .sheet-pill,
 .sheet-menu {
