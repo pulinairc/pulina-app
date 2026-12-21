@@ -2722,10 +2722,11 @@ el.settings.addEventListener('click', (e) => {
     el.settings.close();
   }
 });
-el.settings.addEventListener('close', () => el.input.focus());
+// Only with a mouse: on a phone the keyboard would come up and push the chat.
+el.settings.addEventListener('close', () => HOVER.matches && el.input.focus());
 // Not when the highlights inbox took over: on a phone that would raise the keyboard over it.
 el.switcher.addEventListener('close', () => el.inbox.hidden && HOVER.matches && el.input.focus());
-el.connection.addEventListener('close', () => el.input.focus());
+el.connection.addEventListener('close', () => HOVER.matches && el.input.focus());
 
 // Log
 
@@ -6840,6 +6841,79 @@ function holdAnchor() {
   anchor.at = el.log.scrollTop;
 }
 
+// Only a hand (touch, wheel, keys, the scrollbar) or Lobby itself moves the chat. A scroll from anything
+// else, like WebKit bringing a focused field into view as a panel opens, is put back.
+const HAND_MS = 200;
+const OWN_MS = 100;
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
+let touching = false;
+let handAt = 0;
+let ownAt = 0;
+let acceptedAt = 0;
+
+function markHand() {
+  handAt = performance.now();
+}
+
+window.addEventListener('wheel', markHand, { passive: true, capture: true });
+window.addEventListener('keydown', (e) => SCROLL_KEYS.has(e.key) && !e.target.closest?.('input, textarea') && markHand(), {
+  capture: true,
+});
+for (const kind of ['touchstart', 'pointerdown']) {
+  el.log.addEventListener(kind, () => (touching = true), { passive: true });
+}
+for (const kind of ['touchend', 'touchcancel', 'pointerup', 'pointercancel']) {
+  window.addEventListener(
+    kind,
+    () => {
+      touching = false;
+      markHand();
+    },
+    { passive: true },
+  );
+}
+
+const nativeScrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+Object.defineProperty(el.log, 'scrollTop', {
+  get() {
+    return nativeScrollTop.get.call(this);
+  },
+  set(v) {
+    ownAt = performance.now();
+    nativeScrollTop.set.call(this, v);
+  },
+});
+for (const name of ['scrollTo', 'scrollBy']) {
+  const native = el.log[name];
+  el.log[name] = (...args) => {
+    ownAt = performance.now();
+    native.apply(el.log, args);
+  };
+}
+const nativeIntoView = Element.prototype.scrollIntoView;
+Element.prototype.scrollIntoView = function scrollIntoView(...args) {
+  if (el.log.contains(this)) {
+    ownAt = performance.now();
+  }
+  return nativeIntoView.apply(this, args);
+};
+
+/** A scroll nobody asked for: back to the bottom, or to where it was. */
+function putBack() {
+  const now = performance.now();
+  // Momentum and smooth scrolls go on in steps closer together than HAND_MS.
+  if (touching || glide !== 0 || now - handAt < HAND_MS || now - ownAt < OWN_MS || now - acceptedAt < HAND_MS) {
+    acceptedAt = now;
+    return false;
+  }
+  if (stuck) {
+    toBottom();
+  } else {
+    el.log.scrollTop = lastTop;
+  }
+  return true;
+}
+
 // Moving the chat by hand, so leaving a channel measures where it is again.
 let movedByHand = false;
 for (const kind of ['wheel', 'touchmove', 'pointerdown']) {
@@ -6867,6 +6941,9 @@ stayDown.observe(el.col);
 el.log.addEventListener(
   'scroll',
   () => {
+    if (putBack()) {
+      return;
+    }
     // Pictures and cards growing under a chat that follows the newest do not stop it following;
     // only moving it up does.
     stuck = atBottom() || glide !== 0 || (stuck && el.log.scrollTop >= lastTop);

@@ -1,3 +1,8 @@
+### 1.34.6: 2026-12-22
+
+* Fix chat moving when panels and settings open
+* Fix keyboard rising after closing settings on iPhone
+
 ### 1.34.5: 2026-12-21
 
 * Fix chat freezing for good on Linux
