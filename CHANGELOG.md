@@ -1,3 +1,7 @@
+### 1.34.7: 2026-12-22
+
+* Fix graphics memory filling up on Linux with NVIDIA
+
 ### 1.34.6: 2026-12-22
 
 * Fix chat moving when panels and settings open

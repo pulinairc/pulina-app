@@ -15,12 +15,16 @@ mod imp {
         config::dir().join("video-without-gpu")
     }
 
+    pub fn nvidia() -> bool {
+        Path::new(NVIDIA).exists()
+    }
+
     /// The saved choice, or on by default with an NVIDIA driver loaded.
     pub fn safe() -> bool {
         match std::fs::read_to_string(file()).map(|s| s.trim().to_owned()).as_deref() {
             Ok(ON) => true,
             Ok(OFF) => false,
-            _ => Path::new(NVIDIA).exists(),
+            _ => nvidia(),
         }
     }
 
@@ -60,7 +64,7 @@ mod imp {
 }
 
 #[cfg(target_os = "linux")]
-pub use imp::apply;
+pub use imp::{apply, nvidia};
 
 #[cfg(not(target_os = "linux"))]
 const NOT_HERE: &str = "only on Linux";
