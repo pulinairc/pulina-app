@@ -1,3 +1,7 @@
+### 1.34.8: 2026-12-22
+
+* Fix mini window shrinking on each open
+
 ### 1.34.7: 2026-12-22
 
 * Fix graphics memory filling up on Linux with NVIDIA

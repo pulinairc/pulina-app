@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, Runtime, Window, WindowEvent};
+use tauri::{AppHandle, LogicalSize, Manager, Runtime, Window, WindowEvent};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 const FLAGS: StateFlags = StateFlags::SIZE.union(StateFlags::POSITION).union(StateFlags::MAXIMIZED);
@@ -29,9 +29,12 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         MAIN => after_settle(&MAIN_CHANGES, move || {
             let _ = app.save_window_state(FLAGS);
         }),
-        MINI if matches!(event, WindowEvent::Resized(_)) => {
-            let window = window.clone();
-            after_settle(&MINI_CHANGES, move || save_mini(&app, &window));
+        MINI => {
+            let (WindowEvent::Resized(size), Ok(scale)) = (event, window.scale_factor()) else { return };
+            let size = size.to_logical::<f64>(scale);
+            if crate::mini_fit::by_hand((size.width, size.height)) {
+                after_settle(&MINI_CHANGES, move || save_mini(&app, size));
+            }
         }
         _ => {}
     }
@@ -44,11 +47,8 @@ pub fn mini_size<R: Runtime>(app: &AppHandle<R>) -> Option<(f64, f64)> {
     (w > 0.0 && h > 0.0).then_some((w, h))
 }
 
-fn save_mini<R: Runtime>(app: &AppHandle<R>, window: &Window<R>) {
-    let (Ok(size), Ok(scale), Ok(dir)) = (window.inner_size(), window.scale_factor(), app.path().app_config_dir()) else {
-        return;
-    };
-    let size = size.to_logical::<f64>(scale);
+fn save_mini<R: Runtime>(app: &AppHandle<R>, size: LogicalSize<f64>) {
+    let Ok(dir) = app.path().app_config_dir() else { return };
     if size.width < 1.0 || size.height < 1.0 {
         return;
     }

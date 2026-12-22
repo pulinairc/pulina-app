@@ -1,18 +1,78 @@
 //! Desktop only: the mini window takes the height of its content.
 
+use std::sync::Mutex;
 use tauri::WebviewWindow;
 
 /// The mini window's title, which also finds it among the app's windows in driftwm.
 pub const MINI_TITLE: &str = "Lobby mini";
 
+type Size = (f64, f64);
+
+const SAME_SIZE_PX: f64 = 1.0;
+
+// GTK opens the window smaller than asked, by a shadow it does not have; the first fit gives the size back.
+static OPENING: Mutex<Option<Size>> = Mutex::new(None);
+// The last size Lobby itself asked for.
+static FITTED: Mutex<Option<Size>> = Mutex::new(None);
+
+fn get(size: &Mutex<Option<Size>>) -> Option<Size> {
+    *size.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn set(size: &Mutex<Option<Size>>, to: Option<Size>) {
+    *size.lock().unwrap_or_else(|e| e.into_inner()) = to;
+}
+
+/// The size the mini window is about to open at.
+pub fn opens_at(size: Size) {
+    set(&OPENING, Some(size));
+}
+
+/// Whether the person dragged the window to this size, rather than GTK opening it or Lobby fitting it.
+pub fn by_hand(size: Size) -> bool {
+    let fitted = get(&FITTED).is_some_and(|f| (f.0 - size.0).abs() <= SAME_SIZE_PX && (f.1 - size.1).abs() <= SAME_SIZE_PX);
+    get(&OPENING).is_none() && !fitted
+}
+
+fn fit(asked: Size, resize: impl Fn(Size) -> bool) -> bool {
+    let size = get(&OPENING).unwrap_or(asked);
+    // Set before the resize, whose event can come before it returns.
+    set(&FITTED, Some(size));
+    let done = resize(size);
+    if done {
+        set(&OPENING, None);
+    }
+    done
+}
+
 /// Resizes the mini window; driftwm ignores a window's own resize, so there it asks driftwm.
 #[tauri::command(async)]
 pub fn mini_fit(window: WebviewWindow, width: f64, height: f64) -> bool {
-    #[cfg(target_os = "linux")]
-    if on_driftwm() {
-        return driftwm::resize(width.round() as u32, height.round() as u32);
+    fit((width, height), |(width, height)| {
+        #[cfg(target_os = "linux")]
+        if on_driftwm() {
+            return driftwm::resize(width.round() as u32, height.round() as u32);
+        }
+        window.set_size(tauri::LogicalSize::new(width, height)).is_ok()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{by_hand, fit, opens_at};
+
+    #[test]
+    fn only_sizes_dragged_by_hand_are_kept() {
+        let saved = (352.0, 419.0);
+        opens_at(saved);
+        assert!(!by_hand((292.0, 389.0)), "GTK's smaller opening size");
+        assert!(!fit((292.0, 354.0), |_| false));
+        assert!(fit((292.0, 354.0), |size| size == saved), "a failed first fit is tried again");
+        assert!(!by_hand(saved));
+        assert!(fit((352.0, 390.0), |size| size == (352.0, 390.0)));
+        assert!(!by_hand((352.0, 390.0)), "Lobby's own fit to the text");
+        assert!(by_hand((400.0, 500.0)));
     }
-    window.set_size(tauri::LogicalSize::new(width, height)).is_ok()
 }
 
 #[cfg(target_os = "linux")]
