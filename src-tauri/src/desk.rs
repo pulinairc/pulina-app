@@ -94,6 +94,7 @@ pub fn mini_open(app: AppHandle) -> Result<(), String> {
 
 fn open_mini(app: &AppHandle) -> tauri::Result<()> {
     let (width, height) = crate::geometry::mini_size(app).unwrap_or((MINI_SIZE.0 + 2.0 * MINI_PAD, MINI_SIZE.1 + 2.0 * MINI_PAD));
+    crate::mini_fit::opens_at((width, height));
     let mini = WebviewWindowBuilder::new(app, MINI, WebviewUrl::App("mini.html".into()))
         .title(crate::mini_fit::MINI_TITLE)
         .inner_size(width, height)
