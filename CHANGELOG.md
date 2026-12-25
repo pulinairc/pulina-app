@@ -1,3 +1,8 @@
+### 1.34.10: 2026-12-25
+
+* Fix slow scrolling in long chats
+* Fix needless window redrawing on Linux
+
 ### 1.34.9: 2026-12-25
 
 * Fix start light slipping off the lamp on iPhone
