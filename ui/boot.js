@@ -13,3 +13,9 @@ try {
 if (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) {
   document.documentElement.classList.add('gtk');
 }
+
+// Known before the first frame, so the page is zoomed once and the lamp never changes size.
+// An iPad calls itself a Mac, but no Mac has a touch screen.
+if (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) {
+  document.documentElement.classList.add('ios');
+}

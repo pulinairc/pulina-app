@@ -1,5 +1,6 @@
 import { BRAND } from './brand.js';
 import { chooseLang, currentLang, LANGS, startLang, t, tv } from './i18n.js';
+import { forgetLastChat, keepLastChat, lastChat } from './lastchat.js';
 import {
   CHAT_KINDS,
   reopensClosed,
@@ -1207,9 +1208,10 @@ async function loadHistory(b) {
   b.ids = new Set(b.lines.map((l) => l.id).filter(Boolean));
   await countGap(b, full);
   recountUnread(b);
+  b.answered = true;
   if (state.current !== b.key) {
     renderHeader();
-  } else if (fresh.length || dropped) {
+  } else if (fresh.length || dropped || keptChat?.isConnected) {
     // Lines from the server must not move a reader who has jumped up, to a highlight say.
     const spot = atBottom() ? null : topSpot();
     renderLog();
@@ -1317,6 +1319,7 @@ function onLine(l) {
 
   const visible = state.current === b.key;
   if (visible && !b.window) {
+    keptChat?.remove();
     queueLive(l);
     splashReady();
   }
@@ -2747,7 +2750,8 @@ function following() {
 function renderLog() {
   stopGlide();
   dropLive();
-  el.col.replaceChildren();
+  const waiting = keptChatFor(state.buffers.get(state.current));
+  el.col.replaceChildren(...(waiting ? [keptChat] : []));
   view = {
     lastLine: null,
     group: null,
@@ -2766,7 +2770,7 @@ function renderLog() {
   // With unread lines older than what is loaded, the true New line is not here to show.
   view.separatorAfter = b.window ? (b.windowSeparator ?? null) : b.unreadGap ? null : (readMap[b.key] ?? lastId(b));
   // Straight to IRC there is no backlog: say where you are until someone speaks.
-  if (!b.lines.length && isChannel(b.name)) {
+  if (!b.lines.length && !waiting && isChannel(b.name)) {
     el.col.append(h('p', 'log-empty', t('You are on {channel}. New messages show up here.', { channel: b.name })));
   }
   const notes = b.window ? [] : (b.notes ?? []);
@@ -2821,6 +2825,27 @@ const SPLASH_OUT_MS = 450;
 const SPLASH_ALL_OPEN = 'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 0, 100% 0, 100% 100%, 0 100%, 0 0)';
 const splashStart = performance.now();
 let splashDone = false;
+
+// The chat as last seen fills the beam until the channel's own lines are here.
+const keptChat = document.documentElement.classList.contains('splash-on') ? lastChat() : null;
+if (keptChat) {
+  el.col.append(keptChat);
+}
+
+function keptChatFor(b) {
+  return Boolean(keptChat?.isConnected && (!b || (b.key === keptChat.dataset.key && !b.lines.length && !b.answered)));
+}
+
+function keepChat() {
+  const b = state.buffers.get(state.current);
+  if (!b?.lines.length || b.window) {
+    return;
+  }
+  // Private talk is never kept.
+  isChannel(b.name) ? keepLastChat(el.col, b.key) : forgetLastChat();
+}
+document.addEventListener('visibilitychange', () => document.hidden && keepChat());
+window.addEventListener('pagehide', keepChat);
 setTimeout(splashReady, SPLASH_MAX_MS);
 
 function splashReady() {
@@ -9244,10 +9269,11 @@ function applyTextSize(percent) {
   if (root.classList.contains('ios')) {
     pageScale = (p / 100) * IOS_TEXT_BASE;
     root.style.zoom = String(pageScale);
+    root.style.setProperty('--chrome-zoom', String(1 / pageScale));
     viewSize();
     return;
   }
-  // The macOS header keeps its size so it stays level with the window buttons.
+  // The macOS header keeps its size so it stays level with the window buttons, and the start lamp its own.
   root.style.setProperty('--chrome-zoom', String(100 / p));
   window.__TAURI__.webview
     .getCurrentWebview()
@@ -11131,10 +11157,14 @@ armed($('sign-out'), 'Sign out', async () => {
   for (const key of [CHAT_SHOWN_KEY, ACCOUNT_WAITING_KEY, FRESH_DEVICE_KEY]) {
     storeFlag(key, '');
   }
+  // No channel open: the page closing has no chat to keep.
+  state.current = null;
+  forgetLastChat();
   location.reload();
 });
 
 armed($('reset-app'), 'Reset the app', async () => {
+  state.current = null;
   try {
     localStorage.clear();
     sessionStorage.clear();

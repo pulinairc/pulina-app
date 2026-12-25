@@ -1,3 +1,9 @@
+### 1.34.9: 2026-12-25
+
+* Fix start light slipping off the lamp on iPhone
+* Fix start lamp growing while loading
+* Add the last chat inside the start light
+
 ### 1.34.8: 2026-12-22
 
 * Fix mini window shrinking on each open
