@@ -1,3 +1,7 @@
+### 1.34.11: 2026-12-25
+
+* Fix lag on Linux when other programs are busy
+
 ### 1.34.10: 2026-12-25
 
 * Fix slow scrolling in long chats

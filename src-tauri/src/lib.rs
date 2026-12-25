@@ -20,6 +20,8 @@ mod macos;
 mod mini_fit;
 mod parts;
 mod preview;
+#[cfg(target_os = "linux")]
+mod priority;
 mod remote;
 mod sftp;
 mod tunnel;
@@ -876,6 +878,8 @@ pub fn run() {
     video::apply();
     #[cfg(target_os = "linux")]
     drawing::apply();
+    #[cfg(target_os = "linux")]
+    priority::apply();
     // With two TLS backends compiled in rustls will not choose, and a wss:// lobby-server link panics.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let builder = tauri::Builder::default();
