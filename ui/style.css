@@ -1738,8 +1738,11 @@ dialog:focus {
 /* Hover actions, reactions and replies */
 
 .text {
-  position: relative;
   border-radius: 6px;
+}
+/* Only where the buttons hang: a positioned message is a layer, and hundreds of them slow scrolling. */
+.text:has(> .actions) {
+  position: relative;
 }
 .text.flash {
   background: var(--raised);
@@ -1892,7 +1895,6 @@ dialog:focus {
   color: var(--faint);
   text-align: left;
   white-space: nowrap;
-  overflow: hidden;
   cursor: pointer;
   transition: border-color 0.15s ease;
 }
@@ -1908,6 +1910,7 @@ dialog:focus {
   flex-shrink: 0;
 }
 .quote-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -2615,6 +2618,14 @@ dialog:focus {
 
 .av img {
   border-radius: 0;
+}
+/* Already in shape (squircle.js), so no mask and no layer. */
+.av.cut {
+  -webkit-mask: none;
+  mask: none;
+}
+.av.photo.cut {
+  background: none;
 }
 
 /* Channel picture editing reuses the person editor without name and nicks. */

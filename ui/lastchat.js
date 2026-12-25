@@ -1,5 +1,7 @@
 // The last screenful of the channel, kept on the device, so the start light has a chat to shine on
 // before the server answers.
+import { originalOf } from './squircle.js';
+
 const LAST_CHAT_KEY = 'lobby.lastChat';
 const ROWS_KEPT = 14;
 const LEFT_OUT = 'video, audio, iframe, canvas, .summary';
@@ -9,6 +11,10 @@ export function keepLastChat(col, key) {
   page.append(...[...col.children].slice(-ROWS_KEPT).map((row) => row.cloneNode(true)));
   for (const node of page.querySelectorAll(LEFT_OUT)) {
     node.remove();
+  }
+  for (const img of page.querySelectorAll('.av.photo.cut img')) {
+    img.src = originalOf(img.src);
+    img.parentElement.classList.remove('cut');
   }
   forgetLastChat();
   try {

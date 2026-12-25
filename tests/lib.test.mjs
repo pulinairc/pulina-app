@@ -64,6 +64,7 @@ import {
   comboLabel,
   ago,
 } from '../ui/lib.js';
+import { squircleFill } from '../ui/squircle.js';
 
 const at = (min) => Date.UTC(2026, 10, 7, 10, min);
 
@@ -853,4 +854,22 @@ test('a typed time is the last moment of that clock time, today or yesterday', (
   assert.equal(clockTarget('12:60', now), null);
   assert.equal(clockTarget('#pulina', now), null);
   assert.equal(clockTarget('1432', now), null);
+});
+
+test('chat messages and avatars make no layers of their own', () => {
+  const css = readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8');
+  const rule = (selector) =>
+    css
+      .split(`\n${selector} {`)
+      .slice(1)
+      .map((r) => r.split('}')[0])
+      .join();
+  assert.doesNotMatch(rule('.text'), /position|overflow:|mask|transform|filter/);
+  assert.match(rule('.av.cut'), /\n {2}mask: none/);
+});
+
+test('an animal gradient carries its colour and shape', () => {
+  const svg = decodeURIComponent(squircleFill('rgb(1, 2, 3)').split('"')[1]);
+  assert.match(svg, /stop-color:rgb\(1, 2, 3\)/);
+  assert.match(svg, /<path [^>]*d="M50 0C90/);
 });

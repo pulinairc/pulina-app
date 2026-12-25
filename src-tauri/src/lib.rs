@@ -929,6 +929,8 @@ pub fn run() {
             #[cfg(desktop)]
             if let Some(window) = app.get_webview_window("main") {
                 let _ = fit_to_screen(&window);
+                #[cfg(target_os = "linux")]
+                drawing::skip_theme_background(&window);
             }
 
             config::use_name(&app.package_info().name);

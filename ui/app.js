@@ -1,6 +1,7 @@
 import { BRAND } from './brand.js';
 import { chooseLang, currentLang, LANGS, startLang, t, tv } from './i18n.js';
 import { forgetLastChat, keepLastChat, lastChat } from './lastchat.js';
+import { cutOf, cutPhoto, squircleFill } from './squircle.js';
 import {
   CHAT_KINDS,
   reopensClosed,
@@ -869,6 +870,13 @@ function h(tag, cls, text) {
   return node;
 }
 
+/** Writing the text that is already there would lay the page out again. */
+function setText(node, text) {
+  if (node.textContent !== text) {
+    node.textContent = text;
+  }
+}
+
 // Who a nick is: their person's name, colour and photo when one matches.
 
 // Colours read from photos, worked out once per photo and kept for the session.
@@ -881,6 +889,7 @@ function photoInfo(photo) {
   }
   photoInfos.set(photo, { src: photo, color: null });
   squarePhoto(photo).then(async (src) => {
+    await cutPhoto(src);
     photoInfos.set(photo, { src, color: await colorOfPhoto(src) });
     refreshForPhotos();
   });
@@ -991,12 +1000,16 @@ function avatar(nick, mask, cls = 'av') {
   const av = h('div', cls);
   if (who.photo) {
     av.classList.add('photo');
+    const cut = cls === 'av' ? cutOf(who.photo) : '';
+    av.classList.toggle('cut', cut !== '');
     const img = h('img');
-    img.src = who.photo;
+    img.src = cut || who.photo;
     img.alt = '';
     av.append(img);
   } else {
     animalInto(av, nick, who.color);
+    av.classList.add('cut');
+    av.style.background = squircleFill(who.color);
   }
   return av;
 }
@@ -2905,21 +2918,26 @@ function readingSpot() {
   return topSpot();
 }
 
-function topSpot() {
-  const rows = el.col.querySelectorAll('.text');
-  const top = el.log.getBoundingClientRect().top;
-  // Rows run top to bottom, so the first one still in view is found by halving.
+const chatRows = el.col.getElementsByClassName('text');
+
+/** The first row whose place passes. Rows run top to bottom, so it is found by halving. */
+function firstRow(passes) {
   let lo = 0;
-  let hi = rows.length;
+  let hi = chatRows.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (rows[mid].getBoundingClientRect().bottom > top) {
+    if (passes(chatRows[mid].getBoundingClientRect())) {
       hi = mid;
     } else {
       lo = mid + 1;
     }
   }
-  const row = rows[lo];
+  return lo;
+}
+
+function topSpot() {
+  const top = el.log.getBoundingClientRect().top;
+  const row = chatRows[firstRow((r) => r.bottom > top)];
   return row?.line ? { id: row.line.id, row, offset: row.getBoundingClientRect().top - top } : null;
 }
 
@@ -3127,9 +3145,13 @@ el.col.addEventListener('pointerleave', () => {
   releaseAim();
 });
 // Scrolling by hand takes over: the view stays where it is put.
-el.col.addEventListener('wheel', () => {
-  aimHeld = false;
-});
+el.col.addEventListener(
+  'wheel',
+  () => {
+    aimHeld = false;
+  },
+  { passive: true },
+);
 
 // A new message fades in while the chat glides up to it. The glide moves the scroll position
 // itself, so the chat never counts as scrolled away while it runs.
@@ -6729,22 +6751,15 @@ function jumpToUnreadChannel() {
 
 /** Messages wholly under the bottom edge, counted from the end until one is in sight. */
 function messagesBelow(bottom) {
-  const rows = el.col.querySelectorAll('.text');
-  let n = 0;
-  for (let i = rows.length - 1; i >= 0 && rows[i].getBoundingClientRect().top >= bottom; i -= 1) {
-    n += 1;
-  }
-  return n;
+  return chatRows.length - firstRow((r) => r.top >= bottom);
 }
 
 /** Unread messages wholly above the top edge, counted down from the New line as "N more" counts up from the end. */
 function unreadAbove(top, seen) {
+  const end = firstRow((r) => r.bottom > top);
   let n = 0;
-  for (const row of el.col.querySelectorAll('.text')) {
-    if (row.getBoundingClientRect().bottom > top) {
-      break;
-    }
-    const l = row.line;
+  for (let i = 0; i < end; i += 1) {
+    const l = chatRows[i].line;
     if (l && l.id > seen && CHAT_KINDS.has(l.kind) && !l.own) {
       n += 1;
     }
@@ -6772,13 +6787,13 @@ function updateJumps() {
   if (!el.jumpLatest.hidden) {
     // In an earlier view, the messages not drawn yet count too.
     const more = messagesBelow(log.bottom) + (b?.window ? b.windowAfter || 0 : 0);
-    el.jumpLatestLabel.textContent = more ? t('{n} more', { n: more }) : t('Latest');
+    setText(el.jumpLatestLabel, more ? t('{n} more', { n: more }) : t('Latest'));
   }
   // Out of sight above: the unread rows still hidden between the New line and the view, down to
   // nothing as you scroll up to it. Below or not loaded: all of them. In sight: the line says it.
   const shown = above ? unreadAbove(cover, readMap[b.key] ?? 0) : below || unloaded ? count : 0;
   el.unreadCount.hidden = shown === 0;
-  el.unreadCount.textContent = t('{n} unread', { n: shown });
+  setText(el.unreadCount, t('{n} unread', { n: shown }));
   const vars = { n: count, key: shortcutLabel('markRead') };
   el.markRead.dataset.tip = count === 1 ? t('Mark {n} message read ({key})', vars) : t('Mark {n} messages read ({key})', vars);
 }
